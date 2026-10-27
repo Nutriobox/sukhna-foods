@@ -156,7 +156,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
   }, []);
 
   return (
-    <div ref={section} className="lg:h-screen" style={{ paddingBlock: fl(52, 24) }}>
+    <div ref={section} className="lg:h-screen" style={{ paddingTop: fl(144, 60), paddingBottom: fl(52, 24) }}>
     <section id="story" aria-label="Our story" className="on-orange relative h-full overflow-hidden bg-orange text-white">
       <div
         ref={track}
@@ -175,7 +175,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
           </Heading>
 
           <figure className="relative shrink-0" style={{ width: fl(630, 260) }}>
-            <div className="relative aspect-square overflow-hidden bg-cream" style={{ borderRadius: fl(60, 24) }}>
+            <div className="relative aspect-square overflow-hidden bg-orange" style={{ borderRadius: fl(60, 24) }}>
               <Image src={STORY_INTRO.photo} alt={`${STORY_INTRO.name}, ${STORY_INTRO.role}`} fill sizes="(min-width: 1024px) 630px, 80vw" className="object-cover" />
             </div>
             <figcaption
@@ -199,9 +199,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
         <div className="hidden shrink-0 lg:block" style={{ width: fl(270, 100) }} aria-hidden />
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 hidden h-1 bg-white/20 lg:block" aria-hidden>
-        <div ref={progress} className="h-full w-full origin-left scale-x-0 bg-white" />
-      </div>
+      <div ref={progress} className="sr-only" aria-hidden />
     </section>
     </div>
   );
