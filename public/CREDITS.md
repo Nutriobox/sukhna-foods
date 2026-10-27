@@ -5,7 +5,7 @@ photography arrives. Pexels licence: free to use, no attribution required.
 
 - factory/team-kebabs.jpg — pexels.com/photo/2889093
 - factory/team-biryanis.jpg — pexels.com/photo/30893330
-- factory/team-momos.jpg — pexels.com/photo/5953687
+- factory/team-momos.jpg — pexels.com/photo/5953687 (no longer used; the Momos row plays Sukhna's own clip video/range/momos.mp4)
 - factory/team-gravies.jpg — pexels.com/photo/11679687
 - factory/team-samosas.jpg — pexels.com/photo/2889193
 - factory/team-parathas.jpg — pexels.com/photo/5953689 (no longer used; the Parathas row plays Sukhna's own clip video/range/parathas.mp4)

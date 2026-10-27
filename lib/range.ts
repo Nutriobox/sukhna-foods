@@ -87,8 +87,9 @@ export const RANGE: RangeCategory[] = [
     name: "Momos",
     label: "Momo",
     thumb: "/food/cut/cut-momos.png",
-    photo: "/factory/team-momos.jpg",
-    photoAlt: "Momos being folded by hand on trays",
+    photo: "/video/range/momos-poster.jpg",
+    photoAlt: "Momos being made on the Sukhna line",
+    video: "/video/range/momos.mp4",
     veg: true,
     nonVeg: true,
     body:
