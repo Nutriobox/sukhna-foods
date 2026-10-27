@@ -67,8 +67,9 @@ export const RANGE: RangeCategory[] = [
     name: "Biryanis",
     label: "Biryani",
     thumb: "/food/cut/cut-nawabi-biryanis.png",
-    photo: "/factory/team-biryanis.jpg",
-    photoAlt: "Biryani being cooked in large kettles and portioned",
+    photo: "/video/range/biryanis-poster.jpg",
+    photoAlt: "Biryani being portioned on the Sukhna line",
+    video: "/video/range/biryanis.mp4",
     veg: true,
     nonVeg: true,
     body:

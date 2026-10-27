@@ -4,7 +4,7 @@ The following are free Pexels photos used as stand-ins until Sukhna's own
 photography arrives. Pexels licence: free to use, no attribution required.
 
 - factory/team-kebabs.jpg — pexels.com/photo/2889093
-- factory/team-biryanis.jpg — pexels.com/photo/30893330
+- factory/team-biryanis.jpg — pexels.com/photo/30893330 (no longer used; the Biryanis row plays Sukhna's own clip video/range/biryanis.mp4)
 - factory/team-momos.jpg — pexels.com/photo/5953687 (no longer used; the Momos row plays Sukhna's own clip video/range/momos.mp4)
 - factory/team-gravies.jpg — pexels.com/photo/11679687 (no longer used; the Gravies row plays Sukhna's own clip video/range/gravies.mp4)
 - factory/team-samosas.jpg — pexels.com/photo/2889193 (no longer used; the Samosas row plays Sukhna's own clip video/range/samosas.mp4)
