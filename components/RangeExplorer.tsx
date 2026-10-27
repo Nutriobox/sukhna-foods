@@ -40,7 +40,8 @@ function RowVideo({ src, poster, alt }: { src: string; poster: string; alt: stri
   return (
     <video
       ref={ref}
-      className="absolute inset-0 h-full w-full scale-[1.01] object-cover"
+      className="absolute inset-0 h-full w-full scale-[1.03] object-cover"
+      style={{ transformOrigin: "center" }}
       src={src}
       poster={poster}
       muted
