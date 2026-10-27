@@ -129,8 +129,9 @@ export const RANGE: RangeCategory[] = [
     name: "Samosas",
     label: "Samosa",
     thumb: "/food/cut/cut-samosas.png",
-    photo: "/factory/team-samosas.jpg",
-    photoAlt: "Samosas being folded by the team on the production floor",
+    photo: "/video/range/samosas-poster.jpg",
+    photoAlt: "Samosas being made on the Sukhna line",
+    video: "/video/range/samosas.mp4",
     veg: true,
     nonVeg: true,
     body:
