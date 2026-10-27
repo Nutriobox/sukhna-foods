@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { fl } from "@/lib/fluid";
 import { RANGE, type RangeCategory } from "@/lib/range";
 import { EdgeMark } from "./EdgeMark";
 
@@ -95,14 +96,17 @@ export function RangeExplorer() {
       <nav aria-label="Categories" className="relative mt-12 sm:mt-16">
         <EdgeMark side="left" top="-10%" className="hidden sm:block" />
         <EdgeMark side="right" top="-10%" className="hidden sm:block" />
-        <ul className="no-scrollbar mx-auto flex max-w-shell snap-x gap-5 overflow-x-auto px-5 pb-2 sm:justify-center sm:gap-8 sm:px-8">
+        <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(40, 16), paddingInline: fl(120, 20) }}>
           {RANGE.map((cat) => (
             <li key={cat.slug} className="snap-start shrink-0">
-              <a href={`#${cat.slug}`} className="group flex w-[84px] flex-col items-center gap-2.5 text-center sm:w-[96px]">
-                <span className="grid h-[72px] w-[72px] place-items-center overflow-hidden rounded-full border border-ink/10 bg-white p-2 transition-[border-color,transform] duration-300 ease-smooth group-hover:-translate-y-0.5 group-hover:border-orange sm:h-[84px] sm:w-[84px]">
-                  <Image src={cat.thumb} alt="" width={160} height={160} className="h-full w-full object-contain" sizes="84px" />
+              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(170, 96), gap: fl(18, 10) }}>
+                <span
+                  className="grid place-items-center overflow-hidden rounded-full border border-ink/10 bg-white transition-[border-color,transform] duration-300 ease-smooth group-hover:-translate-y-1 group-hover:border-orange"
+                  style={{ width: fl(150, 84), height: fl(150, 84), padding: fl(10, 6) }}
+                >
+                  <Image src={cat.thumb} alt="" width={300} height={300} className="h-full w-full object-contain" sizes="150px" />
                 </span>
-                <span className="caps text-[10px] leading-tight tracking-[0.08em] text-ink">{cat.label}</span>
+                <span className="caps leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(16, 10) }}>{cat.label}</span>
               </a>
             </li>
           ))}
