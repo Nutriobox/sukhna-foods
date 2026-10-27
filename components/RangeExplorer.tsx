@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { fl } from "@/lib/fluid";
@@ -21,6 +21,37 @@ function matches(cat: RangeCategory, q: string) {
   return hay.includes(q);
 }
 
+// Silent looping clip that only plays while it is on screen.
+function RowVideo({ src, poster, alt }: { src: string; poster: string; alt: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) v.play().catch(() => {});
+        else v.pause();
+      },
+      { threshold: 0.25 },
+    );
+    io.observe(v);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <video
+      ref={ref}
+      className="absolute inset-0 h-full w-full object-cover"
+      src={src}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      aria-label={alt}
+    />
+  );
+}
+
 function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Diet }) {
   const recipes = cat.recipes.filter((r) => diet === "all" || (diet === "veg" ? r.veg : !r.veg));
   const flip = index % 2 === 1;
@@ -30,13 +61,17 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
       className={`grid scroll-mt-28 items-center gap-8 lg:grid-cols-2 lg:gap-14 ${flip ? "lg:[&>*:first-child]:order-2" : ""}`}
     >
       <div className="relative aspect-[4/3] overflow-hidden rounded-[22px] bg-cream-100 sm:rounded-card">
-        <Image
-          src={cat.photo}
-          alt={cat.photoAlt}
-          fill
-          sizes="(min-width: 1024px) 50vw, 100vw"
-          className="object-cover"
-        />
+        {cat.video ? (
+          <RowVideo src={cat.video} poster={cat.photo} alt={cat.photoAlt} />
+        ) : (
+          <Image
+            src={cat.photo}
+            alt={cat.photoAlt}
+            fill
+            sizes="(min-width: 1024px) 50vw, 100vw"
+            className="object-cover"
+          />
+        )}
       </div>
 
       <div className="lg:px-4">

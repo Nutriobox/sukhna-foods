@@ -32,8 +32,9 @@ export type RangeCategory = {
   name: string;
   label: string; // short label under the circular selector
   thumb: string; // cut-out for the circular selector
-  photo: string; // factory / process photo for the row
+  photo: string; // factory / process photo for the row (poster when a video is set)
   photoAlt: string;
+  video?: string; // silent, looping clip shown instead of the photo
   veg: boolean;
   nonVeg: boolean;
   body: string;
@@ -149,8 +150,9 @@ export const RANGE: RangeCategory[] = [
     name: "Parathas",
     label: "Paratha",
     thumb: "/food/cut/cut-paranthas.png",
-    photo: "/factory/team-parathas.jpg",
-    photoAlt: "Parathas being rolled and stacked on the line",
+    photo: "/video/range/parathas-poster.jpg",
+    photoAlt: "Parathas being made on the Sukhna line",
+    video: "/video/range/parathas.mp4",
     veg: true,
     nonVeg: true,
     body:
