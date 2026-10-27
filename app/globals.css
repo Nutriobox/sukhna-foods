@@ -85,6 +85,17 @@
   animation: marquee 48s linear infinite reverse;
 }
 
+/* Rotated, clipped photo card: own compositing layer + mask so Chrome
+   antialiases the rounded, rotated edges instead of leaving them jagged */
+.tilt-card {
+  transform: rotate(-3deg) translateZ(0);
+  will-change: transform;
+  backface-visibility: hidden;
+  isolation: isolate;
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+  mask-image: radial-gradient(white, black);
+}
+
 .doodle {
   stroke-linecap: round;
   stroke-linejoin: round;

@@ -157,8 +157,8 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
           </Heading>
 
           <figure className="relative w-[260px] shrink-0">
-            <div className="relative aspect-[4/5] -rotate-3 overflow-hidden rounded-2xl bg-cream shadow-[0_18px_40px_rgba(0,0,0,0.2)]">
-              <Image src={STORY_INTRO.photo} alt={`${STORY_INTRO.name}, ${STORY_INTRO.role}`} fill sizes="260px" className="object-cover" />
+            <div className="tilt-card relative aspect-[4/5] overflow-hidden rounded-2xl bg-cream shadow-[0_18px_40px_rgba(0,0,0,0.2)]">
+              <Image src={STORY_INTRO.photo} alt={`${STORY_INTRO.name}, ${STORY_INTRO.role}`} fill sizes="260px" className="rounded-2xl object-cover" />
             </div>
             <figcaption className="absolute -bottom-5 left-4 rounded-full bg-sun px-4 py-2 text-ink shadow-[0_10px_26px_rgba(0,0,0,0.16)]">
               <span className="block text-[15px] font-bold leading-tight">{STORY_INTRO.name}</span>
