@@ -41,7 +41,7 @@ function Row({ items, offset, reverse, active, onPick, onLeave }: { items: typeo
               aria-expanded={!dup && active === p.key}
               className={`whitespace-nowrap rounded-full border-2 border-orange font-bold leading-none transition-[box-shadow,background-color] ${
                 filled ? "bg-orange text-white hover:bg-orange-600" : "bg-transparent text-orange hover:bg-orange/10"
-              } ${active === p.key ? "shadow-[0_0_0_3px_#FBF7F3,0_0_0_5px_#EB5A00]" : ""}`}
+              }`}
               style={{ height: fl(84, 44), paddingInline: fl(60, 22), fontSize: fl(30, 15) }}
             >
               {p.label}
