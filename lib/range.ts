@@ -174,8 +174,9 @@ export const RANGE: RangeCategory[] = [
     name: "World Cuisine",
     label: "World Cuisine",
     thumb: "/food/cut/cut-world-cuisine.png",
-    photo: "/factory/team-world-cuisine.jpg",
-    photoAlt: "Trays of world-cuisine dishes being packed",
+    photo: "/video/range/world-cuisine-poster.jpg",
+    photoAlt: "World cuisine prep on the Sukhna line",
+    video: "/video/range/world-cuisine.mp4",
     veg: true,
     nonVeg: true,
     body:
