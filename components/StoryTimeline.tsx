@@ -48,15 +48,14 @@ function Doodle() {
 }
 
 function Panel({ m }: { m: Milestone }) {
-  const hasSide = !!(m.sticker || m.image || m.note || m.badge || m.clientsImage || m.highlight || m.closing || m.year === "2025");
+  const media = !!(m.sticker || m.image || m.clientsImage);
+  const side = !!(m.note || m.badge || m.highlight || m.closing || m.year === "2025");
+  const width = media && side ? "lg:w-[min(66vw,1250px)]" : media || side ? "lg:w-[min(46vw,880px)]" : "lg:w-[min(30vw,560px)]";
   return (
-    <div className={`relative flex w-full shrink-0 flex-col py-8 lg:h-screen lg:justify-center lg:py-0 lg:pb-32 ${hasSide ? "lg:w-[min(62vw,1150px)]" : "lg:w-[min(36vw,640px)]"}`}>
-      <div className="lg:pr-24">
-        <YearPill year={m.year} />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start" style={{ marginTop: fl(30, 16), columnGap: fl(60, 24) }}>
-          <p className="text-ink" style={{ fontSize: fl(22, 14), lineHeight: 1.6, maxWidth: fl(520, 320) }}>{m.body}</p>
-
-          <div className="flex flex-col items-start" style={{ gap: fl(22, 12) }}>
+    <div className={`relative flex w-full shrink-0 flex-col py-8 lg:h-full lg:justify-center lg:py-0 lg:pb-32 ${width}`}>
+      <div className="flex flex-col lg:flex-row lg:items-start" style={{ gap: fl(40, 20) }}>
+        {media && (
+          <div className="flex shrink-0 flex-col items-start" style={{ gap: fl(22, 12) }}>
             {m.sticker && (
               <span className="rounded-full bg-[#FFF3D6] font-medium text-ink shadow-[0_6px_18px_rgba(0,0,0,0.12)]" style={{ fontSize: fl(24, 13), padding: `${fl(14, 8)} ${fl(34, 16)}` }}>
                 {m.sticker}
@@ -67,17 +66,27 @@ function Panel({ m }: { m: Milestone }) {
                 <Image src={m.image.src} alt={m.image.alt} fill sizes="500px" className="object-cover" />
               </div>
             )}
+            {m.clientsImage && (
+              <div className="relative overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.25)]" style={{ width: fl(280, 150), height: fl(250, 134), borderRadius: fl(32, 16) }}>
+                <Image src={m.clientsImage} alt="Client logos: Blinkit and Goila" fill sizes="280px" className="object-cover" />
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col" style={{ gap: fl(26, 14), maxWidth: fl(520, 320) }}>
+          <YearPill year={m.year} />
+          <p className="text-ink" style={{ fontSize: fl(22, 14), lineHeight: 1.6 }}>{m.body}</p>
+        </div>
+
+        {side && (
+          <div className="flex shrink-0 flex-col items-start" style={{ gap: fl(22, 12), paddingTop: fl(60, 0) }}>
             {m.note && (
               <p className="rotate-1 rounded-lg bg-white text-ink shadow-[0_10px_26px_rgba(0,0,0,0.16)]" style={{ fontSize: fl(20, 13), lineHeight: 1.4, maxWidth: fl(380, 240), padding: `${fl(18, 10)} ${fl(24, 14)}` }}>
                 {m.note}
               </p>
             )}
             {m.badge && <Badge text={m.badge} />}
-            {m.clientsImage && (
-              <div className="relative overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.25)]" style={{ width: fl(280, 150), height: fl(250, 134), borderRadius: fl(32, 16) }}>
-                <Image src={m.clientsImage} alt="Client logos: Blinkit and Goila" fill sizes="280px" className="object-cover" />
-              </div>
-            )}
             {m.highlight && (
               <p className="-rotate-1 rounded-lg bg-sun font-medium text-ink shadow-[0_10px_26px_rgba(0,0,0,0.16)]" style={{ fontSize: fl(20, 13), lineHeight: 1.4, maxWidth: fl(360, 230), padding: `${fl(18, 10)} ${fl(24, 14)}` }}>
                 {m.highlight}
@@ -97,11 +106,11 @@ function Panel({ m }: { m: Milestone }) {
             )}
             {m.closing && <p className="font-semibold tracking-tight text-ink" style={{ fontSize: fl(40, 22) }}>{m.closing}</p>}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Rail dot */}
-      <div className="absolute inset-x-0 bottom-[16vh] hidden items-center lg:flex" aria-hidden>
+      <div className="absolute inset-x-0 bottom-[14vh] hidden items-center lg:flex" aria-hidden>
         <span className="h-4 w-4 shrink-0 rounded-full border-[3px] border-white bg-ink" />
         <span className="h-px flex-1 bg-white/70" />
       </div>
@@ -113,7 +122,7 @@ function Panel({ m }: { m: Milestone }) {
 // and whenever reduced motion is on.
 export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "h2" }) {
   const Heading = headingLevel;
-  const section = useRef<HTMLElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const progress = useRef<HTMLDivElement>(null);
 
@@ -147,14 +156,15 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
   }, []);
 
   return (
-    <section id="story" ref={section} aria-label="Our story" className="on-orange relative overflow-hidden bg-orange text-white lg:h-screen" style={{ marginBlock: fl(52, 24) }}>
+    <div ref={section} className="lg:h-screen" style={{ paddingBlock: fl(52, 24) }}>
+    <section id="story" aria-label="Our story" className="on-orange relative h-full overflow-hidden bg-orange text-white">
       <div
         ref={track}
-        className="flex flex-col pb-16 pt-28 lg:h-screen lg:w-max lg:flex-row lg:items-center lg:pb-0 lg:pt-0"
+        className="flex h-full flex-col pb-16 pt-28 lg:w-max lg:flex-row lg:items-center lg:pb-0 lg:pt-0"
         style={{ paddingInline: fl(48, 20), gap: fl(150, 32) }}
       >
         {/* Intro: heading overlaps the photo's left edge, statement to the right */}
-        <div className="flex w-full shrink-0 flex-col lg:w-auto lg:flex-row lg:items-start" style={{ gap: fl(45, 20) }}>
+        <div className="flex w-full shrink-0 flex-col lg:w-auto lg:flex-row lg:items-start" style={{ gap: fl(45, 20), paddingLeft: fl(0, 0) }}>
           <Heading
             className="relative z-10 font-black uppercase"
             style={{ fontSize: fl(110, 48), lineHeight: 0.92, marginRight: `calc(-1 * ${fl(120, 0)})` }}
@@ -193,5 +203,6 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
         <div ref={progress} className="h-full w-full origin-left scale-x-0 bg-white" />
       </div>
     </section>
+    </div>
   );
 }

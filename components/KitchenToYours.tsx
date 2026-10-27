@@ -46,12 +46,12 @@ export function KitchenToYours() {
           <br />
           To Yours
         </h2>
-        <div style={{ marginTop: fl(75, 28) }}>
+        <div style={{ marginTop: fl(60, 24) }}>
           <PillButton href="/products">Our Products</PillButton>
         </div>
       </Reveal>
 
-      <div className="group/strip relative" style={{ marginTop: fl(85, 40), paddingBlock: fl(40, 16) }}>
+      <div className="group/strip relative" style={{ marginTop: fl(60, 32), paddingBlock: fl(30, 16) }}>
         <div className="overflow-hidden motion-reduce:hidden">
           <div
             className="flex w-max animate-marquee group-focus-within/strip:[animation-play-state:paused] group-hover/strip:[animation-play-state:paused]"
