@@ -5,10 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV } from "@/lib/data";
+import { fl } from "@/lib/fluid";
 
-// Over the hero the bar is transparent with white text; once scrolled, or on
-// any light page (`solid`), it becomes a cream bar with the orange logo.
-// Layout follows the mockup: logo, five links centred, "Retail" pill right.
+// From the frame: logo ~100px tall at x=120, links (26px) right-aligned
+// beside the 190×60 "Retail" pill. Transparent over the hero, cream once
+// scrolled or on light pages (`solid`).
 export function Navbar({ solid = false }: { solid?: boolean }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -38,8 +39,8 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   const linkCls = (href: string) =>
-    `relative py-1 text-[15px] transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-300 after:ease-smooth hover:after:scale-x-100 ${
-      light ? "text-white/85 hover:text-white" : "text-ink/75 hover:text-ink"
+    `relative py-1 font-medium transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-300 after:ease-smooth hover:after:scale-x-100 ${
+      light ? "text-white/90 hover:text-white" : "text-ink/80 hover:text-ink"
     } ${isActive(href) ? (light ? "text-white after:scale-x-100" : "text-orange-700 after:scale-x-100") : ""}`;
 
   return (
@@ -55,39 +56,42 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
           showSolid ? "bg-cream/90 shadow-[0_1px_0_rgba(10,9,8,0.06)] backdrop-blur-md" : "bg-transparent"
         }`}
       >
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center px-7 py-4 sm:px-10 lg:px-14">
-          <Link href="/" className="flex items-center justify-self-start" aria-label="Sukhna Foods home">
+        <div
+          className="flex items-center justify-between"
+          style={{ padding: `${showSolid ? fl(18, 10) : fl(58, 16)} ${fl(120, 24)}`, transition: "padding 400ms cubic-bezier(0.16,1,0.3,1)" }}
+        >
+          <Link href="/" className="flex items-center" aria-label="Sukhna Foods home">
             <Image
               src={light ? "/brand/logo-light.png" : "/brand/logo-orange.png"}
               alt="Sukhna Foods"
               width={2717}
               height={1376}
-              className="h-9 w-auto sm:h-10"
+              className="w-auto"
+              style={{ height: showSolid ? fl(56, 34) : fl(96, 36), transition: "height 400ms cubic-bezier(0.16,1,0.3,1)" }}
               priority
             />
           </Link>
 
-          <nav aria-label="Primary" className="hidden justify-self-center lg:block">
-            <ul className="flex items-center gap-7">
-              {NAV.map((item) => (
-                <li key={item.href}>
-                  <Link href={item.href} aria-current={isActive(item.href) ? "page" : undefined} className={linkCls(item.href)}>
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          <div className="flex items-center" style={{ gap: fl(36, 12) }}>
+            <nav aria-label="Primary" className="hidden lg:block">
+              <ul className="flex items-center" style={{ gap: fl(32, 16), fontSize: fl(26, 15) }}>
+                {NAV.map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} aria-current={isActive(item.href) ? "page" : undefined} className={linkCls(item.href)}>
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
 
-          <div className="flex items-center gap-3 justify-self-end">
             <Link
               href="/retail"
               aria-current={isActive("/retail") ? "page" : undefined}
-              className={`hidden rounded-full px-6 py-2 text-[15px] font-medium transition-colors lg:inline-flex ${
-                light
-                  ? "bg-white/85 text-ink/80 backdrop-blur-sm hover:bg-white hover:text-ink"
-                  : "bg-orange-700 text-white hover:bg-orange-600"
+              className={`hidden items-center justify-center rounded-full font-medium transition-colors lg:inline-flex ${
+                light ? "bg-cream/80 text-ink/70 backdrop-blur-sm hover:bg-cream hover:text-ink" : "bg-orange text-white hover:bg-orange-600"
               }`}
+              style={{ height: fl(60, 40), paddingInline: fl(56, 22), fontSize: fl(26, 15) }}
             >
               Retail
             </Link>

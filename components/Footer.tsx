@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { CONTACT, NAV } from "@/lib/data";
+import { fl } from "@/lib/fluid";
 
 const LINKS = [{ label: "Homepage", href: "/" }, ...NAV];
 
+// From the frame: three columns starting at x=120, 988 and 1412; 32px text
+// on 55px lines; links in orange, labels in ink.
 export function Footer() {
+  const text = { fontSize: fl(32, 15), lineHeight: fl(55, 30) };
   return (
-    <footer className="shell pb-10 pt-6 sm:pt-10">
-      <div className="grid gap-10 border-t border-ink/10 pt-10 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1.2fr]">
+    <footer className="shell" style={{ paddingTop: fl(60, 32), paddingBottom: fl(120, 48) }}>
+      <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[868fr_424fr_388fr] lg:gap-0">
         <nav aria-label="Footer">
-          <ul className="space-y-2.5">
+          <ul style={text}>
             {LINKS.map((l) => (
               <li key={l.href}>
-                <Link href={l.href} className="text-[17px] text-orange-700 transition-colors hover:text-orange">
+                <Link href={l.href} className="text-orange transition-colors hover:text-orange-700">
                   {l.label}
                 </Link>
               </li>
@@ -19,32 +23,36 @@ export function Footer() {
           </ul>
         </nav>
 
-        <div>
-          <p className="text-[17px] text-ink">Follow us</p>
-          <ul className="mt-2.5 space-y-2.5">
+        <div style={text}>
+          <p className="text-ink">Follow us on social media</p>
+          <ul>
             <li>
-              <a href={CONTACT.linkedin} target="_blank" rel="noopener noreferrer" className="text-[17px] text-ink/80 transition-colors hover:text-orange">
+              <a href={CONTACT.instagram} target="_blank" rel="noopener noreferrer" className="text-ink transition-colors hover:text-orange">
+                Instagram
+              </a>
+            </li>
+            <li>
+              <a href={CONTACT.linkedin} target="_blank" rel="noopener noreferrer" className="text-ink transition-colors hover:text-orange">
                 LinkedIn
               </a>
             </li>
-            {/* TODO: add Instagram once the handle is confirmed (CONTACT.instagram) */}
           </ul>
         </div>
 
-        <address className="not-italic">
-          <p className="text-[17px] text-ink">Address</p>
-          <p className="mt-2.5 max-w-xs text-[17px] leading-relaxed text-ink/80">{CONTACT.address}</p>
-          <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[15px]">
-            <a href={`mailto:${CONTACT.email}`} className="text-ink/80 transition-colors hover:text-orange">{CONTACT.email}</a>
-            <a href={`tel:${CONTACT.phoneHref}`} className="text-ink/80 transition-colors hover:text-orange">{CONTACT.phone}</a>
+        <address className="not-italic" style={text}>
+          <p className="text-ink">Address</p>
+          <p className="text-ink lg:whitespace-nowrap">A-181, Sector 63,</p>
+          <p className="text-ink lg:whitespace-nowrap">Noida, Uttar Pradesh 201301</p>
+          <p style={{ fontSize: fl(24, 14), lineHeight: 1.6, marginTop: fl(24, 12) }}>
+            <a href={`mailto:${CONTACT.email}`} className="block text-ink/80 transition-colors hover:text-orange">{CONTACT.email}</a>
+            <a href={`tel:${CONTACT.phoneHref}`} className="block text-ink/80 transition-colors hover:text-orange">{CONTACT.phone}</a>
           </p>
         </address>
       </div>
 
-      <div className="mt-14 flex flex-col gap-2 text-sm text-ink-mute sm:flex-row sm:items-center sm:justify-between">
-        <p>© {new Date().getFullYear()} Sukhna Foods. All rights reserved.</p>
-        <p>FSSC 22000 certified units · Noida, India</p>
-      </div>
+      <p className="text-ink-mute" style={{ fontSize: fl(20, 13), marginTop: fl(80, 40) }}>
+        © {new Date().getFullYear()} Sukhna Foods. All rights reserved. · FSSC 22000 certified units · Noida, India
+      </p>
     </footer>
   );
 }

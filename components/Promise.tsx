@@ -3,22 +3,28 @@
 import { useState } from "react";
 import Image from "next/image";
 import { PROMISE } from "@/lib/range";
+import { fl } from "@/lib/fluid";
 import { Reveal } from "./Reveal";
 
-// "The Sukhna Foods Promise": two drifting rows of chips with food thumbs
-// between them; the chosen chip opens a speech-bubble with the detail.
+// From the frame: "- Why Sukhna -" 24px, heading 130px extrabold, two rows
+// of 84px chips (30px bold, alternating filled/outline) with 84px round food
+// thumbs between them, and a 565×283 orange speech bubble under the chosen chip.
 
-function Row({ items, reverse, active, onPick }: { items: typeof PROMISE; reverse?: boolean; active: string; onPick: (k: string) => void }) {
+function Row({ items, offset, reverse, active, onPick }: { items: typeof PROMISE; offset: number; reverse?: boolean; active: string; onPick: (k: string) => void }) {
   const pass = [...items, ...items];
   return (
-    <div className={`flex w-max items-center gap-3 ${reverse ? "animate-marquee-reverse" : "animate-marquee"} [animation-duration:60s] motion-reduce:animate-none group-focus-within/promise:[animation-play-state:paused] group-hover/promise:[animation-play-state:paused]`}>
+    <div
+      className={`flex w-max items-center ${reverse ? "animate-marquee-reverse" : "animate-marquee"} [animation-duration:70s] motion-reduce:animate-none group-focus-within/promise:[animation-play-state:paused] group-hover/promise:[animation-play-state:paused]`}
+      style={{ gap: fl(14, 8) }}
+    >
       {pass.map((p, i) => {
         const dup = i >= items.length;
+        const filled = (i + offset) % 2 === 0;
         return (
-          <span key={`${p.key}-${i}`} className="flex items-center gap-3">
+          <span key={`${p.key}-${i}`} className="flex items-center" style={{ gap: fl(14, 8) }}>
             {p.thumb && (
-              <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-white p-1" aria-hidden>
-                <Image src={p.thumb} alt="" width={80} height={80} className="h-full w-full object-contain" />
+              <span className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-white" style={{ width: fl(84, 44), height: fl(84, 44), padding: fl(6, 3) }} aria-hidden>
+                <Image src={p.thumb} alt="" width={120} height={120} className="h-full w-full object-contain" />
               </span>
             )}
             <button
@@ -27,11 +33,10 @@ function Row({ items, reverse, active, onPick }: { items: typeof PROMISE; revers
               tabIndex={dup ? -1 : 0}
               aria-hidden={dup || undefined}
               aria-pressed={!dup && active === p.key}
-              className={`whitespace-nowrap rounded-full border px-5 py-2 text-[14px] font-semibold transition-colors ${
-                active === p.key
-                  ? "border-orange-700 bg-cream text-orange-700"
-                  : "border-orange-700 bg-orange-700 text-white hover:bg-orange-600"
-              }`}
+              className={`whitespace-nowrap rounded-full border-2 border-orange font-bold leading-none transition-[box-shadow,background-color] ${
+                filled ? "bg-orange text-white hover:bg-orange-600" : "bg-transparent text-orange hover:bg-orange/10"
+              } ${active === p.key ? "shadow-[0_0_0_3px_#FBF7F3,0_0_0_5px_#EB5A00]" : ""}`}
+              style={{ height: fl(84, 44), paddingInline: fl(60, 22), fontSize: fl(30, 15) }}
             >
               {p.label}
             </button>
@@ -45,32 +50,31 @@ function Row({ items, reverse, active, onPick }: { items: typeof PROMISE; revers
 export function PromiseSection() {
   const [active, setActive] = useState("freezing");
   const current = PROMISE.find((p) => p.key === active) ?? PROMISE[0];
-  const rowA = PROMISE.slice(0, 4);
-  const rowB = PROMISE.slice(4);
 
   return (
-    <section id="why" className="group/promise py-20 sm:py-28" aria-labelledby="promise-title">
+    <section id="why" className="group/promise" style={{ paddingTop: fl(80, 56), paddingBottom: fl(120, 56) }} aria-labelledby="promise-title">
       <Reveal className="shell text-center">
-        <p className="text-[13px] text-orange-700">· Why Sukhna ·</p>
-        <h2 id="promise-title" className="h-orange mt-3 text-[clamp(2.2rem,5vw,3.6rem)] leading-[1.02]">
+        <p className="text-orange" style={{ fontSize: fl(24, 13) }}>-&nbsp;&nbsp;Why Sukhna&nbsp;&nbsp;-</p>
+        <h2 id="promise-title" className="font-extrabold text-orange" style={{ fontSize: fl(130, 44), lineHeight: 0.95, letterSpacing: "-0.03em", marginTop: fl(50, 16) }}>
           The Sukhna
           <br />
           Foods Promise
         </h2>
       </Reveal>
 
-      <div className="mt-12 space-y-3 overflow-hidden">
-        <Row items={rowA} active={active} onPick={setActive} />
-        <Row items={rowB} reverse active={active} onPick={setActive} />
+      <div className="overflow-hidden" style={{ marginTop: fl(115, 40), display: "grid", gap: fl(18, 10) }}>
+        <Row items={PROMISE.slice(0, 4)} offset={0} active={active} onPick={setActive} />
+        <Row items={PROMISE.slice(4)} offset={1} reverse active={active} onPick={setActive} />
       </div>
 
-      <div className="shell mt-6 flex justify-center">
+      <div className="shell flex justify-center" style={{ marginTop: fl(-12, -6) }}>
         <div
           key={current.key}
           role="status"
-          className="relative max-w-sm rounded-[18px] bg-orange-700 px-6 py-5 text-center text-[14px] leading-relaxed text-white"
+          className="relative bg-orange text-center text-white"
+          style={{ width: fl(565, 300), padding: fl(50, 22), borderRadius: fl(40, 20), fontSize: fl(28, 15), lineHeight: 1.35 }}
         >
-          <span aria-hidden className="absolute -top-2 left-1/2 h-4 w-4 -translate-x-1/2 rotate-45 bg-orange-700" />
+          <span aria-hidden className="absolute left-[22%] bg-orange" style={{ top: `calc(-1 * ${fl(14, 8)})`, width: fl(44, 22), height: fl(44, 22), clipPath: "polygon(50% 0, 100% 100%, 0 100%)" }} />
           <span className="sr-only">{current.label}: </span>
           {current.body}
         </div>

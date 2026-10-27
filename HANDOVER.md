@@ -135,6 +135,17 @@ tiles use the earlier cut-outs because they were cut off in the mockup.
 Testimonial quotes are placeholders in `lib/range.ts` (`TESTIMONIALS`); only the
 first attribution (Kairon, Apni Mandi) came from the mockup.
 
+## 6c. Frame-exact sizing (same day)
+
+Satvik supplied 1920×1080 frames of each homepage section. Every measured size
+(button 347×82 / 354×102, product tiles 331×413, story photo 630px square with
+a 560×130 caption pill, promise chips 84px tall, testimonial row 317|378|815|317
+at 487px, footer columns at x=120/988/1412, 120px gutters) is now expressed with
+`fl()` in `lib/fluid.ts`: the frame value scales with viewport width, capped at
+the frame size and floored for phones. The red edge squares were removed from
+the hero; the other sections keep them only where the frames show them (none on
+the homepage). Promise chips alternate filled/outline as in the frame.
+
 ## 7. Still needed from Sukhna
 
 1. **Satvik's portrait** for Our Story: replace the placeholder block in
