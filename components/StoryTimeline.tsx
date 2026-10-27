@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Image from "next/image";
 import { MILESTONES, STORY_INTRO, type Milestone } from "@/lib/range";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -55,20 +56,21 @@ function Panel({ m }: { m: Milestone }) {
                 {m.sticker}
               </span>
             )}
+            {m.image && (
+              <div className="relative h-32 w-64 overflow-hidden rounded-lg shadow-[0_10px_26px_rgba(0,0,0,0.16)]">
+                <Image src={m.image.src} alt={m.image.alt} fill sizes="256px" className="object-cover" />
+              </div>
+            )}
             {m.note && (
               <p className="max-w-[16rem] rotate-1 rounded-lg bg-white px-4 py-3 text-[13px] leading-snug text-ink shadow-[0_10px_26px_rgba(0,0,0,0.16)]">
                 {m.note}
               </p>
             )}
             {m.badge && <Badge text={m.badge} />}
-            {m.clients && (
-              <ul className="grid w-[15rem] grid-cols-2 gap-x-4 gap-y-3 rounded-[22px] bg-ink px-5 py-6 text-white shadow-[0_14px_34px_rgba(0,0,0,0.25)]">
-                {m.clients.map((c) => (
-                  <li key={c} className="font-black text-[15px] uppercase leading-tight tracking-wide">
-                    {c}
-                  </li>
-                ))}
-              </ul>
+            {m.clientsImage && (
+              <div className="relative h-40 w-44 overflow-hidden rounded-[22px] shadow-[0_14px_34px_rgba(0,0,0,0.25)]">
+                <Image src={m.clientsImage} alt="Client logos: Blinkit and Goila" fill sizes="176px" className="object-cover" />
+              </div>
             )}
             {m.highlight && (
               <p className="max-w-[15rem] -rotate-1 rounded-lg bg-sun px-4 py-3 text-[13px] font-medium leading-snug text-ink shadow-[0_10px_26px_rgba(0,0,0,0.16)]">
@@ -154,19 +156,8 @@ export function StoryTimeline() {
           </h1>
 
           <figure className="relative w-[260px] shrink-0">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-cream">
-              {/* TODO: portrait of Satvik goes here (public/story/satvik.jpg) */}
-              <div
-                aria-hidden
-                className="absolute inset-0 opacity-70"
-                style={{
-                  backgroundImage: "radial-gradient(circle at 50% 30%, #FFE0CC 0, transparent 55%)",
-                }}
-              />
-              <svg viewBox="0 0 100 125" className="absolute inset-x-0 bottom-0 h-[78%] w-full text-orange/40" aria-hidden>
-                <circle cx="50" cy="42" r="22" fill="currentColor" />
-                <path d="M8 125c4-32 22-46 42-46s38 14 42 46Z" fill="currentColor" />
-              </svg>
+            <div className="relative aspect-[4/5] -rotate-3 overflow-hidden rounded-2xl bg-cream shadow-[0_18px_40px_rgba(0,0,0,0.2)]">
+              <Image src={STORY_INTRO.photo} alt={`${STORY_INTRO.name}, ${STORY_INTRO.role}`} fill sizes="260px" className="object-cover" />
             </div>
             <figcaption className="absolute -bottom-5 left-4 rounded-full bg-sun px-4 py-2 text-ink shadow-[0_10px_26px_rgba(0,0,0,0.16)]">
               <span className="block text-[15px] font-bold leading-tight">{STORY_INTRO.name}</span>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CONTACT, NAV } from "@/lib/data";
 
-const LINKS = [{ label: "Homepage", href: "/" }, ...NAV, { label: "Contact Us", href: "/contact" }];
+const LINKS = [{ label: "Homepage", href: "/" }, ...NAV];
 
 export function Footer() {
   return (

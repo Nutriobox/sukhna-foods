@@ -1,22 +1,26 @@
-// Content for the 2026 site: homepage carousel, the Products range page and
-// the Our Story timeline. Transcribed from the Figma mockups; items marked
-// TODO are placeholders for Satvik to confirm.
+// Content for the 2026 site: homepage shelf, the Products range page, the
+// Sukhna Foods Promise chips, testimonials and the Our Story timeline.
+// Transcribed from the team's mockups; items marked TODO are placeholders.
+//
+// IMAGE NOTE: files under /shelf, /story, /people and /factory/team-* were
+// cropped out of the mockup PNGs (the only copies available) and upscaled.
+// Replace them with the originals from the design team at the same paths.
 
 export type Featured = {
   name: string;
   pack: string;
   image: string;
-  variant?: "plain" | "type"; // "type" = big repeated name behind the food
+  tile?: boolean; // image is the whole tile (background included), not a cut-out
 };
 
 export const FEATURED: Featured[] = [
   { name: "Aloo Paratha", pack: "400g", image: "/food/cut/cut-paranthas.png" },
-  { name: "Aloo Samosa", pack: "400g", image: "/food/cut/cut-samosas.png" },
-  { name: "Paneer Biryani", pack: "400g", image: "/food/cut/cut-nawabi-biryanis.png" },
-  { name: "Aloo Poori", pack: "250g", image: "/food/cut/cut-ready-to-serve.png", variant: "type" },
+  { name: "Aloo Samosa", pack: "400g", image: "/shelf/aloo-samosa.jpg", tile: true },
+  { name: "Paneer Biryani", pack: "400g", image: "/shelf/paneer-biryani.jpg", tile: true },
+  { name: "Aloo Poori", pack: "250g", image: "/shelf/aloo-poori.jpg", tile: true },
   { name: "Momo", pack: "400g", image: "/food/cut/cut-momos.png" },
   { name: "Seekh Kebab", pack: "400g", image: "/food/cut/cut-kebabs.png" },
-  { name: "Spring Roll", pack: "400g", image: "/food/cut/cut-spring-rolls.png", variant: "type" },
+  { name: "Spring Roll", pack: "400g", image: "/food/cut/cut-spring-rolls.png" },
   { name: "Dal Makhani", pack: "1kg", image: "/food/cut/cut-gravies.png" },
 ];
 
@@ -43,8 +47,8 @@ export const RANGE: RangeCategory[] = [
     name: "Kebabs",
     label: "Kebab",
     thumb: "/food/cut/cut-kebabs.png",
-    photo: "/factory/kebabs.jpg",
-    photoAlt: "Seekh kebabs grilling over charcoal",
+    photo: "/factory/team-kebabs.jpg",
+    photoAlt: "Kebabs being shaped and packed on the Sukhna line",
     veg: true,
     nonVeg: true,
     body:
@@ -62,8 +66,8 @@ export const RANGE: RangeCategory[] = [
     name: "Biryanis",
     label: "Biryani",
     thumb: "/food/cut/cut-nawabi-biryanis.png",
-    photo: "/factory/nawabi-biryanis.jpg",
-    photoAlt: "Biryani rice being portioned from a large tray",
+    photo: "/factory/team-biryanis.jpg",
+    photoAlt: "Biryani being cooked in large kettles and portioned",
     veg: true,
     nonVeg: true,
     body:
@@ -82,8 +86,8 @@ export const RANGE: RangeCategory[] = [
     name: "Momos",
     label: "Momo",
     thumb: "/food/cut/cut-momos.png",
-    photo: "/factory/momos-line.jpg",
-    photoAlt: "Momos moving along a production conveyor",
+    photo: "/factory/team-momos.jpg",
+    photoAlt: "Momos being folded by hand on trays",
     veg: true,
     nonVeg: true,
     body:
@@ -103,8 +107,8 @@ export const RANGE: RangeCategory[] = [
     name: "Gravies & Curries",
     label: "Gravy",
     thumb: "/food/cut/cut-gravies.png",
-    photo: "/factory/gravies.jpg",
-    photoAlt: "Kofta simmering in a slow-cooked gravy",
+    photo: "/factory/team-gravies.jpg",
+    photoAlt: "Gravy simmering in steam kettles beside the packing line",
     veg: true,
     nonVeg: true,
     body:
@@ -123,8 +127,8 @@ export const RANGE: RangeCategory[] = [
     name: "Samosas",
     label: "Samosa",
     thumb: "/food/cut/cut-samosas.png",
-    photo: "/factory/samosas.jpg",
-    photoAlt: "Samosas frying to a golden crisp",
+    photo: "/factory/team-samosas.jpg",
+    photoAlt: "Samosas being folded by the team on the production floor",
     veg: true,
     nonVeg: true,
     body:
@@ -145,8 +149,8 @@ export const RANGE: RangeCategory[] = [
     name: "Parathas",
     label: "Paratha",
     thumb: "/food/cut/cut-paranthas.png",
-    photo: "/factory/shaping-line.jpg",
-    photoAlt: "Dough being shaped by hand on the production line",
+    photo: "/factory/team-parathas.jpg",
+    photoAlt: "Parathas being rolled and stacked on the line",
     veg: true,
     nonVeg: true,
     body:
@@ -165,8 +169,8 @@ export const RANGE: RangeCategory[] = [
     name: "World Cuisine",
     label: "World Cuisine",
     thumb: "/food/cut/cut-world-cuisine.png",
-    photo: "/factory/pan.jpg",
-    photoAlt: "Vegetables searing in a wide pan",
+    photo: "/factory/team-world-cuisine.jpg",
+    photoAlt: "Trays of world-cuisine dishes being packed",
     veg: true,
     nonVeg: true,
     body:
@@ -183,8 +187,8 @@ export const RANGE: RangeCategory[] = [
     name: "Beverages",
     label: "Beverages",
     thumb: "/food/cut/cut-beverages.png",
-    photo: "/factory/beverages.jpg",
-    photoAlt: "Bottles being filled on the beverage line",
+    photo: "/factory/team-beverages.jpg",
+    photoAlt: "Juice bottles being filled on the beverage line",
     veg: true,
     nonVeg: true,
     body:
@@ -198,12 +202,37 @@ export const RANGE: RangeCategory[] = [
   },
 ];
 
+// "The Sukhna Foods Promise" chips. Bodies stick to what the live site states.
+export type Promise = { key: string; label: string; body: string; thumb?: string };
+
+export const PROMISE: Promise[] = [
+  { key: "range", label: "Wide Range", thumb: "/food/cut/cut-samosas.png", body: "12 categories and hundreds of SKUs across frozen, chiller and M.A.P. formats, so one supplier can cover the whole menu." },
+  { key: "culinary", label: "Culinary Expertise", body: "Chef-led recipe development rooted in real desi flavours, tested until every batch tastes like the original." },
+  { key: "central", label: "Central Production", thumb: "/food/cut/cut-momos.png", body: "One kitchen's worth of prep, made once and delivered to every outlet. The newest site tastes exactly like the flagship." },
+  { key: "custom", label: "Easy Customisation", body: "Private label or bespoke SKUs built to your spec: recipe, pack size, format and label." },
+  { key: "quality", label: "Certified Quality", thumb: "/food/cut/cut-kebabs.png", body: "Made in FSSC 22000 certified units, with pack-level quality checks on every batch." },
+  { key: "freezing", label: "Advanced Freezing", body: "IQF, MAP, nitro-flushing and blast freezing lock in freshness and product profile. Better texture, colour and taste reach you, batch after batch." },
+  { key: "reach", label: "Nationwide Reach", thumb: "/food/cut/cut-nawabi-biryanis.png", body: "Cold-chain delivery and account support across India, from the Noida factory to your door." },
+  { key: "shelf", label: "Longer Shelf-Life", body: "Barrier films, M.A.P. and nitro-flushing extend shelf life and hold the product profile in your freezer or chiller." },
+];
+
+// "Serving brands that Serve Millions". Only the first attribution came from
+// the mockup; the quotes themselves have not been supplied yet.
+export type Testimonial = { name: string; role: string; quote: string; photo: string; alt: string; placeholder?: boolean };
+
+export const TESTIMONIALS: Testimonial[] = [
+  { name: "Kairon", role: "Founder of Apni Mandi", quote: "Testimonial copy to come from Apni Mandi.", photo: "/people/2.jpg", alt: "Kairon, founder of Apni Mandi", placeholder: true }, // TODO quote
+  { name: "Name to come", role: "Role, Company", quote: "Testimonial copy to come.", photo: "/people/1.jpg", alt: "", placeholder: true }, // TODO
+  { name: "Name to come", role: "Role, Company", quote: "Testimonial copy to come.", photo: "/people/3.jpg", alt: "", placeholder: true }, // TODO
+];
+
 export type Milestone = {
   year: string;
   body: string;
   note?: string; // white sticky-note card
   highlight?: string; // yellow note card
-  clients?: string[]; // black logo card
+  clientsImage?: string; // black client-logo card from the mockup
+  image?: { src: string; alt: string }; // photo card
   sticker?: string; // small label sticker
   badge?: string; // rotating circular badge text
   closing?: string;
@@ -213,6 +242,7 @@ export const STORY_INTRO = {
   name: "Satvik Ahuja",
   role: "Founder & CEO, Sukhna Foods",
   statement: "A shutdown, a stubborn idea and a business worth building.",
+  photo: "/story/satvik.jpg",
 };
 
 export const MILESTONES: Milestone[] = [
@@ -221,6 +251,7 @@ export const MILESTONES: Milestone[] = [
     body:
       "Satvik was running a small café when COVID hit and the economics stopped making sense. Most people tried to survive it. He tried to rethink it, and landed on frozen food. No factory or a lab. Just a kitchen, one chef, and a lot of trays going in and out of a freezer.",
     sticker: "gut-friendly, seed-oil free, actually clean",
+    image: { src: "/story/nutriobox.jpg", alt: "The NutrioBox café storefront" },
     note:
       "Great food, made to hold up batch after batch, kitchen after kitchen. Ready to serve, so businesses can get back to business.",
   },
@@ -239,7 +270,7 @@ export const MILESTONES: Milestone[] = [
     year: "2024",
     body:
       "By 2024, Sukhna was supplying names that can't hand their kitchens to just anyone. Demanding clients, thousands of units, food that tastes identical every time. Meeting that bar made Sukhna a manufacturing partner these brands could build on.",
-    clients: ["Hyatt", "Bistro by Blinkit", "Biryani By Kilo", "Goila"], // TODO confirm names
+    clientsImage: "/story/clients.jpg",
     highlight: "One client became a few. A few became a pipeline.",
   },
   {

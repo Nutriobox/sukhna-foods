@@ -95,6 +95,7 @@ export const NAV = [
   { label: "Solutions", href: "/solutions" },
   { label: "Why Sukhna", href: "/why-sukhna" },
   { label: "Our Story", href: "/our-story" },
+  { label: "Contact Us", href: "/contact" },
 ];
 
 // Verified on sukhnafoods.com ("About us").

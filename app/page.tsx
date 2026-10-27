@@ -2,10 +2,9 @@ import type { Metadata } from "next";
 import { Navbar } from "@/components/Navbar";
 import { Hero } from "@/components/Hero";
 import { KitchenToYours } from "@/components/KitchenToYours";
-import { HowWeMakeIt } from "@/components/HowWeMakeIt";
-import { StoryTeaser } from "@/components/StoryTeaser";
-import { Capabilities } from "@/components/Capabilities";
-import { CustomKitchen } from "@/components/CustomKitchen";
+import { StoryStrip } from "@/components/StoryStrip";
+import { PromiseSection } from "@/components/Promise";
+import { Testimonials } from "@/components/Testimonials";
 import { FactoryCTA } from "@/components/FactoryCTA";
 import { Footer } from "@/components/Footer";
 
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-// Narrative: brand → products → how it's made → story → why us → custom → contact.
+// Section order follows the team's homepage mockup exactly.
 export default function Home() {
   return (
     <>
@@ -21,10 +20,9 @@ export default function Home() {
       <main id="main">
         <Hero />
         <KitchenToYours />
-        <HowWeMakeIt />
-        <StoryTeaser />
-        <Capabilities />
-        <CustomKitchen />
+        <StoryStrip />
+        <PromiseSection />
+        <Testimonials />
         <FactoryCTA />
       </main>
       <Footer />

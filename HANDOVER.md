@@ -1,4 +1,4 @@
-# Sukhna Foods website — technical handover (27 Oct 2026)
+# Sukhna Foods website — technical handover (27 Oct 2026, updated same day)
 
 Next.js 14 (App Router) · TypeScript · Tailwind · Framer Motion · GSAP ScrollTrigger · Lenis.
 Project folder: `sukhna-foods/`. Not a git repository yet.
@@ -109,6 +109,31 @@ Desktop preset, `/`: 100 / 100 / 100 / 100, LCP 0.7 s.
 
 These are localhost numbers; real-world LCP depends on hosting and CDN. The remaining mobile LCP
 cost is the hero poster on a throttled 4G profile.
+
+## 6b. Mockup-exact pass (same day)
+
+The homepage now follows the team's full mockup section by section: hero →
+product shelf → auto-scrolling Our Story strip (photo, storefront, client card,
+notes) → "The Sukhna Foods Promise" chip rows with the detail bubble →
+"Serving brands that Serve Millions" carousel → "Want to step into the factory?"
+→ footer. The "Retail" pill is back in the nav (destination: `/retail`).
+
+**Images are low-resolution crops from the mockup files** (the only copies
+available) and were upscaled 2–3×. Replace with the originals at the same paths:
+
+| Path | What it is |
+|---|---|
+| `public/story/satvik.jpg` | Satvik portrait (Our Story) |
+| `public/story/nutriobox.jpg` | NutrioBox storefront (2021) |
+| `public/story/clients.jpg` | Blinkit / Goila client card (2024) |
+| `public/shelf/aloo-samosa.jpg`, `paneer-biryani.jpg`, `aloo-poori.jpg` | product tiles; Paratha and Momo tiles still use the earlier cut-outs because they were cut off in the mockup |
+| `public/people/1.jpg`, `2.jpg`, `3.jpg` | testimonial photos |
+| `public/factory/team-*.jpg` | the eight factory photos on the Products page |
+
+The hero image could not be lifted from either mockup because the headline is
+baked into the picture; the video/poster stays until the original photo arrives.
+Testimonial quotes are placeholders in `lib/range.ts` (`TESTIMONIALS`), with only
+the first attribution (Kairon, Apni Mandi) coming from the mockup.
 
 ## 7. Still needed from Sukhna
 

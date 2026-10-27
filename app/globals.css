@@ -57,7 +57,7 @@
 
   /* Section heading voice: orange, medium weight, tight */
   .h-orange {
-    @apply font-medium tracking-[-0.03em] text-orange;
+    @apply font-bold tracking-[-0.03em] text-orange;
   }
 
   /* Bold caps used for product captions and category labels */
@@ -78,6 +78,11 @@
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Marquee rows that drift the other way */
+.animate-marquee-reverse {
+  animation: marquee 48s linear infinite reverse;
 }
 
 .doodle {
