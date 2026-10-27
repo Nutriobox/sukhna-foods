@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Navbar } from "@/components/Navbar";
 import { Hero } from "@/components/Hero";
 import { KitchenToYours } from "@/components/KitchenToYours";
-import { StoryStrip } from "@/components/StoryStrip";
+import { StoryTimeline } from "@/components/StoryTimeline";
 import { PromiseSection } from "@/components/Promise";
 import { Testimonials } from "@/components/Testimonials";
 import { FactoryCTA } from "@/components/FactoryCTA";
@@ -20,7 +20,7 @@ export default function Home() {
       <main id="main">
         <Hero />
         <KitchenToYours />
-        <StoryStrip />
+        <StoryTimeline headingLevel="h2" />
         <PromiseSection />
         <Testimonials />
         <FactoryCTA />

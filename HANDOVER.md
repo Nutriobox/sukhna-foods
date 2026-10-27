@@ -112,28 +112,28 @@ cost is the hero poster on a throttled 4G profile.
 
 ## 6b. Mockup-exact pass (same day)
 
-The homepage now follows the team's full mockup section by section: hero →
-product shelf → auto-scrolling Our Story strip (photo, storefront, client card,
-notes) → "The Sukhna Foods Promise" chip rows with the detail bubble →
+The homepage follows the team's full mockup section by section: hero → product
+shelf → Our Story (pinned, scroll-driven horizontal timeline, same component as
+`/our-story`) → "The Sukhna Foods Promise" chip rows with the detail bubble →
 "Serving brands that Serve Millions" carousel → "Want to step into the factory?"
 → footer. The "Retail" pill is back in the nav (destination: `/retail`).
 
-**Images are low-resolution crops from the mockup files** (the only copies
-available) and were upscaled 2–3×. Replace with the originals at the same paths:
+**Real assets in place:** `public/story/satvik.jpg` (portrait) and
+`public/story/nutriobox.jpg` (storefront), both supplied by Satvik.
 
-| Path | What it is |
-|---|---|
-| `public/story/satvik.jpg` | Satvik portrait (Our Story) |
-| `public/story/nutriobox.jpg` | NutrioBox storefront (2021) |
-| `public/story/clients.jpg` | Blinkit / Goila client card (2024) |
-| `public/shelf/aloo-samosa.jpg`, `paneer-biryani.jpg`, `aloo-poori.jpg` | product tiles; Paratha and Momo tiles still use the earlier cut-outs because they were cut off in the mockup |
-| `public/people/1.jpg`, `2.jpg`, `3.jpg` | testimonial photos |
-| `public/factory/team-*.jpg` | the eight factory photos on the Products page |
+**Temporary stock (Pexels, free licence, listed in `public/CREDITS.md`):** the
+hero (`public/hero/factory-line.jpg`), the eight Products-page factory photos
+(`public/factory/team-*.jpg`) and the three testimonial portraits
+(`public/people/1-3.jpg`). Replace at the same paths when Sukhna's own
+photography arrives; then run `rm -rf .next/cache/images` before rebuilding so
+the optimiser does not serve the old files.
 
-The hero image could not be lifted from either mockup because the headline is
-baked into the picture; the video/poster stays until the original photo arrives.
-Testimonial quotes are placeholders in `lib/range.ts` (`TESTIMONIALS`), with only
-the first attribution (Kairon, Apni Mandi) coming from the mockup.
+**Still low-res crops from the mockup:** `public/story/clients.jpg` (Blinkit /
+Goila card) and the three shelf tiles `public/shelf/*.jpg`. Paratha and Momo
+tiles use the earlier cut-outs because they were cut off in the mockup.
+
+Testimonial quotes are placeholders in `lib/range.ts` (`TESTIMONIALS`); only the
+first attribution (Kairon, Apni Mandi) came from the mockup.
 
 ## 7. Still needed from Sukhna
 

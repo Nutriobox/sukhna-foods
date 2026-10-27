@@ -107,7 +107,8 @@ function Panel({ m }: { m: Milestone }) {
 
 // Horizontal, pinned, scroll-scrubbed on desktop; a vertical read on mobile
 // and whenever reduced motion is on.
-export function StoryTimeline() {
+export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "h2" }) {
+  const Heading = headingLevel;
   const section = useRef<HTMLElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const progress = useRef<HTMLDivElement>(null);
@@ -142,18 +143,18 @@ export function StoryTimeline() {
   }, []);
 
   return (
-    <section ref={section} className="on-orange relative overflow-hidden bg-orange text-white lg:h-screen">
+    <section id="story" ref={section} aria-label="Our story" className="on-orange relative overflow-hidden bg-orange text-white lg:h-screen">
       <div
         ref={track}
         className="flex flex-col gap-4 px-6 pb-16 pt-28 sm:px-10 lg:h-screen lg:w-max lg:flex-row lg:items-center lg:gap-0 lg:px-14 lg:pb-0 lg:pt-0"
       >
         {/* Intro panel */}
         <div className="flex w-full shrink-0 flex-col gap-8 lg:w-[min(80vw,980px)] lg:flex-row lg:items-center lg:gap-12 lg:pr-28">
-          <h1 className="font-black text-[clamp(3rem,9vw,6.5rem)] uppercase leading-[0.9]">
+          <Heading className="font-black text-[clamp(3rem,9vw,6.5rem)] uppercase leading-[0.9]">
             Our
             <br />
             Story
-          </h1>
+          </Heading>
 
           <figure className="relative w-[260px] shrink-0">
             <div className="relative aspect-[4/5] -rotate-3 overflow-hidden rounded-2xl bg-cream shadow-[0_18px_40px_rgba(0,0,0,0.2)]">

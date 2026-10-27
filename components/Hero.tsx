@@ -8,23 +8,13 @@ import { EdgeMark } from "./EdgeMark";
 const LINES = ["From process", "to product,"];
 
 // The inset hero card from the mockup: headline bottom-left over the kitchen,
-// red marks straddling the frame. The cooking video only loads on wider
-// screens; phones get the poster frame.
-// TODO: swap the poster/video for the team's hero photograph once the
-// original file (without the headline baked in) is supplied.
+// red marks straddling the frame. The photo is temporary stock (see
+// public/CREDITS.md) until the team's hero photograph is supplied.
 export function Hero() {
   const root = useRef<HTMLDivElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
 
   useLayoutEffect(() => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const v = video.current;
-    if (v && !reduce && window.matchMedia("(min-width: 768px)").matches) {
-      v.src = "/video/hero-cooking.mp4";
-      v.load();
-      v.play().catch(() => {});
-    }
 
     if (reduce) return;
     const ctx = gsap.context(() => {
@@ -44,14 +34,13 @@ export function Hero() {
 
       <div ref={root} className="relative min-h-[88svh] overflow-hidden rounded-[22px] bg-ink sm:rounded-card">
         <Image
-          src="/video/hero-cooking-poster.jpg"
-          alt="Momos moving along the production line at Sukhna Foods"
+          src="/hero/factory-line.jpg"
+          alt="A bright food production line with the team at work"
           fill
           priority
           sizes="100vw"
           className="object-cover"
         />
-        <video ref={video} className="absolute inset-0 h-full w-full object-cover" muted loop playsInline preload="none" aria-hidden />
 
         <div className="absolute inset-0 bg-ink/25" />
         <div className="absolute inset-0 bg-gradient-to-t from-ink/75 via-ink/10 to-ink/35" />
