@@ -11,19 +11,12 @@ import { Reveal } from "./Reveal";
 // photos, 90px quote mark, 30px quote, 44px name, 24px role.
 export function Testimonials() {
   const [i, setI] = useState(0);
-  // The outer photos carry an orange wash until an arrow is used.
-  const [touched, setTouched] = useState(false);
   const n = TESTIMONIALS.length;
   const t = TESTIMONIALS[i];
-  const prev = () => {
-    setTouched(true);
-    setI((v) => (v - 1 + n) % n);
-  };
-  const next = () => {
-    setTouched(true);
-    setI((v) => (v + 1) % n);
-  };
-  const wash = `pointer-events-none absolute inset-0 bg-orange mix-blend-multiply transition-opacity duration-700 ease-smooth ${touched ? "opacity-0" : "opacity-80"}`;
+  const prev = () => setI((v) => (v - 1 + n) % n);
+  const next = () => setI((v) => (v + 1) % n);
+  // The outer two photos always carry the orange wash; only the centre is in full colour.
+  const wash = "pointer-events-none absolute inset-0 bg-orange opacity-80 mix-blend-multiply";
   const left = TESTIMONIALS[(i + n - 1) % n];
   const right = TESTIMONIALS[(i + 1) % n];
 
