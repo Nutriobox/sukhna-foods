@@ -109,11 +109,12 @@ function Panel({ m }: { m: Milestone }) {
         )}
       </div>
 
-      {/* Rail dot */}
-      <div className="absolute inset-x-0 bottom-[14vh] hidden items-center lg:flex" aria-hidden>
-        <span className="h-4 w-4 shrink-0 rounded-full border-[3px] border-white bg-ink" />
-        <span className="h-px flex-1 bg-white/70" />
-      </div>
+      {/* Rail dot: lit up once the shared line reaches it */}
+      <span
+        data-rail-dot
+        className="absolute bottom-[14vh] left-0 z-10 hidden h-4 w-4 translate-y-1/2 rounded-full border-[3px] border-white bg-ink transition-colors duration-300 lg:block data-[lit=true]:bg-white"
+        aria-hidden
+      />
     </div>
   );
 }
@@ -124,7 +125,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
   const Heading = headingLevel;
   const section = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const progress = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const mm = gsap.matchMedia();
@@ -143,7 +144,18 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
           anticipatePin: 1,
           invalidateOnRefresh: true,
           onUpdate: (self) => {
-            if (progress.current) progress.current.style.transform = `scaleX(${self.progress})`;
+            // The rail starts under the first milestone's photo and reaches the
+            // end of the track at full scroll; its tip stays on screen throughout.
+            const line = rail.current;
+            if (!line) return;
+            const dots = el.querySelectorAll<HTMLElement>("[data-rail-dot]");
+            const start = dots[0]?.parentElement?.offsetLeft ?? 0;
+            const w = self.progress * (el.scrollWidth - start);
+            line.style.left = `${start}px`;
+            line.style.width = `${w}px`;
+            dots.forEach((d) => {
+              d.dataset.lit = String(w > 0 && (d.parentElement?.offsetLeft ?? 0) <= start + w);
+            });
           },
         },
       });
@@ -160,7 +172,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
     <section id="story" aria-label="Our story" className="on-orange relative h-full overflow-hidden bg-orange text-white">
       <div
         ref={track}
-        className="flex h-full flex-col pb-16 pt-28 lg:w-max lg:flex-row lg:items-center lg:pb-0 lg:pt-0"
+        className="relative flex h-full flex-col pb-16 pt-28 lg:w-max lg:flex-row lg:items-center lg:pb-0 lg:pt-0"
         style={{ paddingInline: fl(48, 20), gap: fl(150, 32) }}
       >
         {/* Intro: heading overlaps the photo's left edge, statement to the right */}
@@ -197,9 +209,10 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
         ))}
 
         <div className="hidden shrink-0 lg:block" style={{ width: fl(270, 100) }} aria-hidden />
+        {/* One continuous rail, drawn by scroll (desktop only) */}
+        <div ref={rail} className="absolute bottom-[14vh] hidden h-[2px] w-0 translate-y-1/2 bg-white lg:block" aria-hidden />
       </div>
 
-      <div ref={progress} className="sr-only" aria-hidden />
     </section>
     </div>
   );
