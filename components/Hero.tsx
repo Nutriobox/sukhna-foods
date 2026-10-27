@@ -26,11 +26,11 @@ export function Hero() {
   }, []);
 
   return (
-    <section className="relative" style={{ padding: `${fl(22, 12)} ${fl(22, 12)} 0` }} aria-labelledby="hero-title">
+    <section className="relative" style={{ padding: fl(22, 12) }} aria-labelledby="hero-title">
       <div
         ref={root}
         className="relative overflow-hidden bg-ink"
-        style={{ borderRadius: fl(36, 20), minHeight: "min(1036px, 92svh)" }}
+        style={{ borderRadius: fl(36, 20), height: "calc(100svh - 2 * " + fl(22, 12) + ")", minHeight: "min(600px, 70svh)" }}
       >
         <Image
           src="/hero/factory-line.jpg"
@@ -45,8 +45,8 @@ export function Hero() {
         <div className="absolute inset-0 bg-gradient-to-r from-ink/40 via-transparent to-transparent" />
 
         <div
-          className="relative flex flex-col justify-end"
-          style={{ minHeight: "min(1036px, 92svh)", padding: `${fl(200, 120)} ${fl(100, 24)} ${fl(118, 40)}` }}
+          className="absolute inset-0 flex flex-col justify-end"
+          style={{ padding: `${fl(200, 120)} ${fl(100, 24)} ${fl(118, 40)}` }}
         >
           <div style={{ maxWidth: fl(1100, 320) }}>
             <h1

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Image from "next/image";
+import { ClientsCard } from "./ClientsCard";
 import { MILESTONES, STORY_INTRO, type Milestone } from "@/lib/range";
 import { fl } from "@/lib/fluid";
 
@@ -66,11 +67,7 @@ function Panel({ m }: { m: Milestone }) {
                 <Image src={m.image.src} alt={m.image.alt} fill sizes="500px" className="object-cover" />
               </div>
             )}
-            {m.clientsImage && (
-              <div className="relative overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.25)]" style={{ width: fl(280, 150), height: fl(250, 134), borderRadius: fl(32, 16) }}>
-                <Image src={m.clientsImage} alt="Client logos: Blinkit and Goila" fill sizes="280px" className="object-cover" />
-              </div>
-            )}
+            {m.clientsImage && <ClientsCard />}
           </div>
         )}
 
