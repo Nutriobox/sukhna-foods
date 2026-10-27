@@ -1,0 +1,256 @@
+// Content for the 2026 site: homepage carousel, the Products range page and
+// the Our Story timeline. Transcribed from the Figma mockups; items marked
+// TODO are placeholders for Satvik to confirm.
+
+export type Featured = {
+  name: string;
+  pack: string;
+  image: string;
+  variant?: "plain" | "type"; // "type" = big repeated name behind the food
+};
+
+export const FEATURED: Featured[] = [
+  { name: "Aloo Paratha", pack: "400g", image: "/food/cut/cut-paranthas.png" },
+  { name: "Aloo Samosa", pack: "400g", image: "/food/cut/cut-samosas.png" },
+  { name: "Paneer Biryani", pack: "400g", image: "/food/cut/cut-nawabi-biryanis.png" },
+  { name: "Aloo Poori", pack: "250g", image: "/food/cut/cut-ready-to-serve.png", variant: "type" },
+  { name: "Momo", pack: "400g", image: "/food/cut/cut-momos.png" },
+  { name: "Seekh Kebab", pack: "400g", image: "/food/cut/cut-kebabs.png" },
+  { name: "Spring Roll", pack: "400g", image: "/food/cut/cut-spring-rolls.png", variant: "type" },
+  { name: "Dal Makhani", pack: "1kg", image: "/food/cut/cut-gravies.png" },
+];
+
+export type Recipe = { name: string; veg: boolean };
+
+export type RangeCategory = {
+  slug: string;
+  n: string;
+  name: string;
+  label: string; // short label under the circular selector
+  thumb: string; // cut-out for the circular selector
+  photo: string; // factory / process photo for the row
+  photoAlt: string;
+  veg: boolean;
+  nonVeg: boolean;
+  body: string;
+  recipes: Recipe[];
+};
+
+export const RANGE: RangeCategory[] = [
+  {
+    slug: "kebabs",
+    n: "01",
+    name: "Kebabs",
+    label: "Kebab",
+    thumb: "/food/cut/cut-kebabs.png",
+    photo: "/factory/kebabs.jpg",
+    photoAlt: "Seekh kebabs grilling over charcoal",
+    veg: true,
+    nonVeg: true,
+    body:
+      "The kebab is where texture is everything: the grind, the bind, the bite. We build ours from clean-labelled mince and hand-blended masalas, then hand you the kebab at whatever stage your kitchen wants to take over.",
+    recipes: [
+      { name: "Galouti", veg: false },
+      { name: "Reshmi Kebab", veg: false },
+      { name: "Hara Bhara", veg: true },
+      { name: "Dahi Ke Kebab", veg: true },
+    ],
+  },
+  {
+    slug: "biryanis",
+    n: "02",
+    name: "Biryanis",
+    label: "Biryani",
+    thumb: "/food/cut/cut-nawabi-biryanis.png",
+    photo: "/factory/nawabi-biryanis.jpg",
+    photoAlt: "Biryani rice being portioned from a large tray",
+    veg: true,
+    nonVeg: true,
+    body:
+      "Biryani lives or dies on the rice. Ours is aged long-grain, par-cooked to the grain, layered with slow-cooked masala and sealed, so it finishes on dum in your kitchen exactly the way it would in ours.",
+    recipes: [
+      { name: "Hyderabadi Chicken", veg: false },
+      { name: "Dindigul Chicken", veg: false },
+      { name: "Butter Chicken Biryani", veg: false },
+      { name: "Paneer Tikka Biryani", veg: true },
+      { name: "Vegetable Biryani", veg: true },
+    ],
+  },
+  {
+    slug: "momos",
+    n: "03",
+    name: "Momos",
+    label: "Momo",
+    thumb: "/food/cut/cut-momos.png",
+    photo: "/factory/momos-line.jpg",
+    photoAlt: "Momos moving along a production conveyor",
+    veg: true,
+    nonVeg: true,
+    body:
+      "Good momos come down to the wrapper and the fold: thin enough to see the filling, sealed tight enough to hold the juice. We hand-fold, steam and freeze at peak, so they cook up soft and hot straight from frozen. Steamed, tandoori or tossed in chilli, your call on the finish.",
+    recipes: [
+      { name: "Chicken Steamed", veg: false },
+      { name: "Chicken Tandoori", veg: false },
+      { name: "Chilli Chicken Momo", veg: false },
+      { name: "Veg Steamed", veg: true },
+      { name: "Paneer Tandoori", veg: true },
+      { name: "Veg Chilli Momo", veg: true },
+    ],
+  },
+  {
+    slug: "gravies",
+    n: "04",
+    name: "Gravies & Curries",
+    label: "Gravy",
+    thumb: "/food/cut/cut-gravies.png",
+    photo: "/factory/gravies.jpg",
+    photoAlt: "Kofta simmering in a slow-cooked gravy",
+    veg: true,
+    nonVeg: true,
+    body:
+      "The gravy is the mother of the meal: get the base right and everything on the plate follows. We cook our masalas slow and low until the oil rises and the flavour deepens, so the rulebook is already built in. Take them as a ready base for your own recipe, or fully cooked and ready to plate.",
+    recipes: [
+      { name: "Chicken Curry Base", veg: false },
+      { name: "Butter Chicken Gravy", veg: false },
+      { name: "Yellow Dal Tadka", veg: true },
+      { name: "Kadhai Gravy", veg: true },
+      { name: "Paneer Butter Masala", veg: true },
+    ],
+  },
+  {
+    slug: "samosas",
+    n: "05",
+    name: "Samosas",
+    label: "Samosa",
+    thumb: "/food/cut/cut-samosas.png",
+    photo: "/factory/samosas.jpg",
+    photoAlt: "Samosas frying to a golden crisp",
+    veg: true,
+    nonVeg: true,
+    body:
+      "The samosa is all about the crunch: a flaky, blistered shell that shatters. We hand-fold ours around a properly spiced filling and freeze them raw, so your kitchen fries them fresh to that just-made snap. Cocktail size for platters, regular for the counter, jumbo for a meal on its own.",
+    recipes: [
+      { name: "Chicken Keema", veg: false },
+      { name: "Chicken Tikka Samosa", veg: false },
+      { name: "Punjabi Aloo", veg: true },
+      { name: "Aloo Matar", veg: true },
+      { name: "Corn & Cheese", veg: true },
+      { name: "Paneer Samosa", veg: true },
+      { name: "Noodles Samosa", veg: true },
+    ],
+  },
+  {
+    slug: "parathas",
+    n: "06",
+    name: "Parathas",
+    label: "Paratha",
+    thumb: "/food/cut/cut-paranthas.png",
+    photo: "/factory/shaping-line.jpg",
+    photoAlt: "Dough being shaped by hand on the production line",
+    veg: true,
+    nonVeg: true,
+    body:
+      "Made in pure desi ghee and packed with 50% extra filling, our parathas are frozen semi-cooked so your kitchen cooks them straight from frozen: hot, soft and flaky every time. Same size and weight in every pack, plain or stuffed, retail or bulk.",
+    recipes: [
+      { name: "Chicken Keema Paratha", veg: false },
+      { name: "Laccha Paratha", veg: true },
+      { name: "Aloo Paratha", veg: true },
+      { name: "Paneer Paratha", veg: true },
+      { name: "Pyaaz (Onion) Paratha", veg: true },
+    ],
+  },
+  {
+    slug: "world-cuisine",
+    n: "07",
+    name: "World Cuisine",
+    label: "World Cuisine",
+    thumb: "/food/cut/cut-world-cuisine.png",
+    photo: "/factory/pan.jpg",
+    photoAlt: "Vegetables searing in a wide pan",
+    veg: true,
+    nonVeg: true,
+    body:
+      "Tastes have gone global, and so have we. Beyond our Indian range, we make the flavours your customers now ask for: Oriental, Pan-Asian, Continental and more, cooked with the same consistency and packed the same way. One supplier, many cuisines.",
+    recipes: [
+      { name: "Oriental: Manchurian, chilli, hakka", veg: true },
+      { name: "Continental: pastas, gratins", veg: true },
+      { name: "Mexican: wraps, loaded nachos", veg: true },
+    ],
+  },
+  {
+    slug: "beverages",
+    n: "08",
+    name: "Beverages",
+    label: "Beverages",
+    thumb: "/food/cut/cut-beverages.png",
+    photo: "/factory/beverages.jpg",
+    photoAlt: "Bottles being filled on the beverage line",
+    veg: true,
+    nonVeg: true,
+    body:
+      "Smoothies, cold-pressed juices, health shots and soups made from real ingredients: the juices are cold-pressed and the soups slow-simmered. We bottle them fresh, then freeze them ready to blend, pour or heat, so you're ready to sell straight off the shelf.",
+    recipes: [
+      { name: "Chicken Soup", veg: false },
+      { name: "Veg / Sweetcorn Soup", veg: true },
+      { name: "Health Shots", veg: true },
+      { name: "Cold-Pressed Juices", veg: true },
+    ],
+  },
+];
+
+export type Milestone = {
+  year: string;
+  body: string;
+  note?: string; // white sticky-note card
+  highlight?: string; // yellow note card
+  clients?: string[]; // black logo card
+  sticker?: string; // small label sticker
+  badge?: string; // rotating circular badge text
+  closing?: string;
+};
+
+export const STORY_INTRO = {
+  name: "Satvik Ahuja",
+  role: "Founder & CEO, Sukhna Foods",
+  statement: "A shutdown, a stubborn idea and a business worth building.",
+};
+
+export const MILESTONES: Milestone[] = [
+  {
+    year: "2021",
+    body:
+      "Satvik was running a small café when COVID hit and the economics stopped making sense. Most people tried to survive it. He tried to rethink it, and landed on frozen food. No factory or a lab. Just a kitchen, one chef, and a lot of trays going in and out of a freezer.",
+    sticker: "gut-friendly, seed-oil free, actually clean",
+    note:
+      "Great food, made to hold up batch after batch, kitchen after kitchen. Ready to serve, so businesses can get back to business.",
+  },
+  {
+    year: "2022",
+    body:
+      "The experiment did more than keep one café alive. It solved his problem. It could solve it for every café, cloud kitchen and restaurant fighting the same battles on inventory, prep time, wastage, scale. That's the moment Sukhna stopped being a survival tactic and started becoming a company.",
+    badge: "FEEL GOOD · GET IT DONE · ",
+  },
+  {
+    year: "2023",
+    body:
+      "The idea had outgrown the café. It needed a factory, and Satvik had no manufacturing background and no blueprint. So he did what he'd done from the start: he figured it out. He studied the market, learned the processes, and brought in people who'd built lines before. Out of that came Sukhna's first factory in Noida.",
+  },
+  {
+    year: "2024",
+    body:
+      "By 2024, Sukhna was supplying names that can't hand their kitchens to just anyone. Demanding clients, thousands of units, food that tastes identical every time. Meeting that bar made Sukhna a manufacturing partner these brands could build on.",
+    clients: ["Hyatt", "Bistro by Blinkit", "Biryani By Kilo", "Goila"], // TODO confirm names
+    highlight: "One client became a few. A few became a pipeline.",
+  },
+  {
+    year: "2025",
+    body:
+      "Sukhna signed its first client outside India: Pure Dash, Australia. Reaching another continent was a proud moment, and exporting meant meeting international standards. What began in a Noida factory was now good enough for the world.",
+  },
+  {
+    year: "2026",
+    body:
+      "Sukhna shipped containers to Apni Mandi, USA. The map filled out: India, Australia, USA.",
+    closing: "The story's still cooking.",
+  },
+];

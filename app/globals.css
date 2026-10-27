@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cream: #fbf7f3;
+  --orange: #eb5a00;
+  --red: #f60504;
+  --ink: #0a0908;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background-color: var(--cream);
+    color: var(--ink);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--orange);
+    color: #fff;
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  button:not(:disabled),
+  a[href],
+  [role="button"] {
+    cursor: pointer;
+  }
+  a[href]:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+  .on-orange a[href]:focus-visible,
+  .on-orange button:focus-visible,
+  .on-dark a[href]:focus-visible,
+  .on-dark button:focus-visible {
+    outline-color: #fff;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-shell px-5 sm:px-8 lg:px-12;
+  }
+
+  /* Section heading voice: orange, medium weight, tight */
+  .h-orange {
+    @apply font-medium tracking-[-0.03em] text-orange;
+  }
+
+  /* Bold caps used for product captions and category labels */
+  .caps {
+    @apply font-extrabold uppercase tracking-[0.01em];
+  }
+}
+
+/* Cut-out food floats on the card with a grounded shadow */
+.food-shadow {
+  filter: drop-shadow(0 6px 5px rgba(60, 40, 20, 0.12))
+    drop-shadow(0 20px 18px rgba(60, 40, 20, 0.18));
+}
+
+/* Hide scrollbars on horizontal strips but keep them scrollable */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.doodle {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
