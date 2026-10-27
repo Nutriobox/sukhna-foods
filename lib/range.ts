@@ -109,8 +109,9 @@ export const RANGE: RangeCategory[] = [
     name: "Gravies & Curries",
     label: "Gravy",
     thumb: "/food/cut/cut-gravies.png",
-    photo: "/factory/team-gravies.jpg",
-    photoAlt: "Gravy simmering in steam kettles beside the packing line",
+    photo: "/video/range/gravies-poster.jpg",
+    photoAlt: "Gravies and curries being packed on the Sukhna line",
+    video: "/video/range/gravies.mp4",
     veg: true,
     nonVeg: true,
     body:
