@@ -147,7 +147,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
   }, []);
 
   return (
-    <section id="story" ref={section} aria-label="Our story" className="on-orange relative overflow-hidden bg-orange text-white lg:h-screen">
+    <section id="story" ref={section} aria-label="Our story" className="on-orange relative overflow-hidden bg-orange text-white lg:h-screen" style={{ marginBlock: fl(52, 24) }}>
       <div
         ref={track}
         className="flex flex-col pb-16 pt-28 lg:h-screen lg:w-max lg:flex-row lg:items-center lg:pb-0 lg:pt-0"

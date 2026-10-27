@@ -52,7 +52,7 @@ export function PromiseSection() {
   const current = PROMISE.find((p) => p.key === active) ?? PROMISE[0];
 
   return (
-    <section id="why" className="group/promise" style={{ paddingTop: fl(80, 56), paddingBottom: fl(120, 56) }} aria-labelledby="promise-title">
+    <section id="why" className="group/promise" style={{ paddingTop: fl(80, 56), paddingBottom: fl(150, 64) }} aria-labelledby="promise-title">
       <Reveal className="shell text-center">
         <p className="text-orange" style={{ fontSize: fl(24, 13) }}>-&nbsp;&nbsp;Why Sukhna&nbsp;&nbsp;-</p>
         <h2 id="promise-title" className="font-extrabold text-orange" style={{ fontSize: fl(130, 44), lineHeight: 0.95, letterSpacing: "-0.03em", marginTop: fl(50, 16) }}>

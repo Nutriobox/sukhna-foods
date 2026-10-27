@@ -33,7 +33,7 @@ export function Testimonials() {
   );
 
   return (
-    <section className="bg-[#F1E8DD]" style={{ paddingTop: fl(85, 56), paddingBottom: fl(130, 56) }} aria-labelledby="brands-title">
+    <section className="bg-[#F1E8DD]" style={{ marginTop: fl(75, 32), paddingTop: fl(90, 56), paddingBottom: fl(110, 56) }} aria-labelledby="brands-title">
       <Reveal className="shell text-center">
         <h2 id="brands-title" className="font-extrabold text-orange" style={{ fontSize: fl(130, 44), lineHeight: 0.95, letterSpacing: "-0.03em" }}>
           Serving brands

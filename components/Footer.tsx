@@ -9,7 +9,7 @@ const LINKS = [{ label: "Homepage", href: "/" }, ...NAV];
 export function Footer() {
   const text = { fontSize: fl(32, 15), lineHeight: fl(55, 30) };
   return (
-    <footer className="shell" style={{ paddingTop: fl(60, 32), paddingBottom: fl(120, 48) }}>
+    <footer className="shell" style={{ paddingTop: fl(80, 32), paddingBottom: fl(200, 64) }}>
       <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[868fr_424fr_388fr] lg:gap-0">
         <nav aria-label="Footer">
           <ul style={text}>

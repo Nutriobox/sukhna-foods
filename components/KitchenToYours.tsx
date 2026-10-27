@@ -39,7 +39,7 @@ function Card({ item, hidden = false }: { item: Featured; hidden?: boolean }) {
 
 export function KitchenToYours() {
   return (
-    <section id="kitchen" style={{ paddingTop: fl(60, 48), paddingBottom: fl(90, 56) }} aria-labelledby="kitchen-title">
+    <section id="kitchen" style={{ paddingTop: fl(110, 56), paddingBottom: fl(100, 56) }} aria-labelledby="kitchen-title">
       <Reveal className="shell text-center">
         <h2 id="kitchen-title" className="font-extrabold text-orange" style={{ fontSize: fl(110, 40), lineHeight: 0.98, letterSpacing: "-0.03em" }}>
           From Our Kitchen
