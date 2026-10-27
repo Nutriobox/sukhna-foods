@@ -221,9 +221,9 @@ export const PROMISE: Promise[] = [
 export type Testimonial = { name: string; role: string; quote: string; photo: string; alt: string; placeholder?: boolean };
 
 export const TESTIMONIALS: Testimonial[] = [
-  { name: "Kairon", role: "Founder of Apni Mandi", quote: "Testimonial copy to come from Apni Mandi.", photo: "/people/2.jpg", alt: "Kairon, founder of Apni Mandi", placeholder: true }, // TODO quote
-  { name: "Name to come", role: "Role, Company", quote: "Testimonial copy to come.", photo: "/people/1.jpg", alt: "", placeholder: true }, // TODO
-  { name: "Name to come", role: "Role, Company", quote: "Testimonial copy to come.", photo: "/people/3.jpg", alt: "", placeholder: true }, // TODO
+  { name: "Kairon", role: "Founder of Apni Mandi", quote: "Testimonial copy to come from Apni Mandi.", photo: "/people/2.jpg", alt: "Kairon, founder of Apni Mandi, standing in a blazer", placeholder: true }, // TODO quote
+  { name: "Name to come", role: "Role, Company", quote: "Testimonial copy to come.", photo: "/people/1.jpg", alt: "A café owner seated at his counter", placeholder: true }, // TODO
+  { name: "Name to come", role: "Role, Company", quote: "Testimonial copy to come.", photo: "/people/3.jpg", alt: "A restaurant owner standing in his dining room", placeholder: true }, // TODO
 ];
 
 export type Milestone = {

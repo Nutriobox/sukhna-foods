@@ -11,7 +11,7 @@ photography arrives. Pexels licence: free to use, no attribution required.
 - factory/team-parathas.jpg — pexels.com/photo/5953689
 - factory/team-world-cuisine.jpg — pexels.com/photo/24394699
 - factory/team-beverages.jpg — pexels.com/photo/18631419
-- people/1.jpg, 2.jpg, 3.jpg — pexels.com/photo/20431931, 33885308, 11800909
+- people/1.jpg, 2.jpg, 3.jpg — pexels.com/photo/10366076, 7580761, 31918221
 - hero/factory-line.jpg — pexels.com/photo/5953714
 - video/hero-cooking.mp4 — Pexels video clips (see HANDOVER.md)
 
