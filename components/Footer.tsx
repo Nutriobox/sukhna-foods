@@ -9,7 +9,7 @@ const LINKS = [{ label: "Homepage", href: "/" }, ...NAV];
 export function Footer() {
   const text = { fontSize: fl(32, 15), lineHeight: fl(55, 30) };
   return (
-    <footer className="shell" style={{ paddingTop: fl(80, 32), paddingBottom: fl(200, 64) }}>
+    <footer className="shell" style={{ paddingTop: fl(80, 32), paddingBottom: fl(40, 24) }}>
       <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[868fr_424fr_388fr] lg:gap-0">
         <nav aria-label="Footer">
           <ul style={text}>
@@ -50,7 +50,7 @@ export function Footer() {
         </address>
       </div>
 
-      <p className="text-ink-mute" style={{ fontSize: fl(20, 13), marginTop: fl(80, 40) }}>
+      <p className="text-ink-mute" style={{ fontSize: fl(20, 13), marginTop: fl(100, 40) }}>
         © {new Date().getFullYear()} Sukhna Foods. All rights reserved. · FSSC 22000 certified units · Noida, India
       </p>
     </footer>
