@@ -1,64 +1,59 @@
-import Image from "next/image";
 import { fl } from "@/lib/fluid";
 
-// The 2024 milestone's client card: a single white tile with the five brand
-// logos. Each slot uses a styled text placeholder in brand colours until a
-// real PNG file is dropped in at the matching path, after which the file
-// takes over automatically (next/image is loaded with onError fallback).
-type Brand = { key: string; name: string; file: string; bg?: string; className: string; textStyle?: React.CSSProperties };
-
-const BRANDS: Brand[] = [
-  { key: "om", name: "om", file: "/story/clients/om.png", bg: "#E31E24", className: "italic font-black text-white", textStyle: { fontFamily: "cursive" } },
-  { key: "blinkit", name: "blinkit", file: "/story/clients/blinkit.png", className: "font-black lowercase tracking-tight", textStyle: { color: "#F8CB46" } },
-  { key: "andaz", name: "ANdAZ", file: "/story/clients/andaz.png", bg: "#0A0908", className: "font-light tracking-[0.3em] text-white" },
-  { key: "apni-mandi", name: "APNI MANDI", file: "/story/clients/apni-mandi.png", className: "font-black uppercase leading-none", textStyle: { color: "#E78735" } },
-  { key: "bbk", name: "BBK", file: "/story/clients/bbk.png", className: "font-black uppercase tracking-wide", textStyle: { color: "#8B1A3A" } },
-];
-
+// The 2024 milestone's client card. Transparent background; each brand is a
+// wordmark in its own colours. Swap for real logo PNGs when they're supplied.
 export function ClientsCard() {
   return (
     <div
-      className="relative bg-white shadow-[0_14px_34px_rgba(0,0,0,0.18)]"
+      className="grid"
       style={{
-        width: fl(560, 280),
-        padding: fl(28, 14),
-        borderRadius: fl(28, 14),
-        display: "grid",
+        width: fl(360, 220),
+        gap: fl(18, 12),
         gridTemplateColumns: "1fr 1fr 1fr",
-        gap: fl(16, 8),
         alignItems: "center",
         justifyItems: "center",
       }}
     >
-      {BRANDS.map((b, i) => (
-        <div
-          key={b.key}
-          className="relative grid w-full place-items-center overflow-hidden rounded-lg"
-          style={{
-            background: b.bg ?? "transparent",
-            height: fl(100, 50),
-            // Last (BBK) spans the full third row width
-            gridColumn: i === 4 ? "1 / -1" : undefined,
-          }}
-        >
-          {/* Fallback brand-name placeholder (shows underneath the img; the img hides it when the file is present) */}
-          <span
-            aria-hidden
-            className={`absolute inset-0 grid place-items-center ${b.className}`}
-            style={{ fontSize: fl(28, 16), ...b.textStyle }}
-          >
-            {b.name}
-          </span>
-          <Image
-            src={b.file}
-            alt={b.key}
-            fill
-            sizes="200px"
-            className="relative object-contain p-2"
-            unoptimized
-          />
-        </div>
-      ))}
+      {/* OM Sweets & Snacks */}
+      <div className="flex flex-col items-center" style={{ gap: fl(2, 1) }}>
+        <span className="font-black italic" style={{ fontSize: fl(34, 18), color: "#E31E24", lineHeight: 1 }}>
+          om
+        </span>
+        <span className="font-semibold lowercase" style={{ fontSize: fl(9, 6), color: "#E31E24", letterSpacing: "0.02em" }}>
+          sweets & snacks
+        </span>
+      </div>
+
+      {/* blinkit */}
+      <div className="font-black lowercase tracking-tight" style={{ fontSize: fl(26, 15), lineHeight: 1 }}>
+        <span style={{ color: "#F8CB46" }}>blink</span>
+        <span style={{ color: "#4CAF50" }}>it</span>
+      </div>
+
+      {/* ANDAZ */}
+      <div className="font-light text-white" style={{ fontSize: fl(22, 12), letterSpacing: "0.15em", lineHeight: 1 }}>
+        AN<span className="italic" style={{ fontFamily: "serif" }}>d</span>AZ
+      </div>
+
+      {/* APNI MANDI */}
+      <div className="flex flex-col items-center text-center" style={{ gap: fl(1, 1), gridColumn: "span 1" }}>
+        <span className="font-black uppercase leading-none" style={{ fontSize: fl(18, 10), color: "#E78735", letterSpacing: "0.01em" }}>
+          APNI
+        </span>
+        <span className="font-black uppercase leading-none" style={{ fontSize: fl(18, 10), color: "#E78735", letterSpacing: "0.01em" }}>
+          MANDI
+        </span>
+      </div>
+
+      {/* BBK Biryani By Kilo */}
+      <div className="flex flex-col items-center text-center" style={{ gap: fl(1, 1), gridColumn: "span 2" }}>
+        <span className="font-black uppercase leading-none" style={{ fontSize: fl(26, 15), color: "#8B1A3A", letterSpacing: "0.02em" }}>
+          BBK
+        </span>
+        <span className="font-bold uppercase leading-none" style={{ fontSize: fl(9, 6), color: "#8B1A3A", letterSpacing: "0.1em" }}>
+          Biryani By Kilo
+        </span>
+      </div>
     </div>
   );
 }
