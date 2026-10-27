@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 :root {
+  /* One frame pixel: the 1920×1080 design scaled to fit this viewport */
+  --fs: min(calc(100vw / 1920), calc(100vh / 1080));
+  --fs: min(calc(100vw / 1920), calc(100svh / 1080));
   --cream: #fbf7f3;
   --orange: #eb5a00;
   --red: #f60504;
@@ -55,7 +58,7 @@
   .shell {
     @apply mx-auto w-full;
     max-width: 1920px;
-    padding-inline: clamp(20px, 6.25vw, 120px);
+    padding-inline: clamp(20px, calc(120 * var(--fs)), 120px);
   }
 
   /* Section heading voice: orange, medium weight, tight */

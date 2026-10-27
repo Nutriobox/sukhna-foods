@@ -50,9 +50,9 @@ function Doodle() {
 function Panel({ m }: { m: Milestone }) {
   const media = !!(m.sticker || m.image || m.clientsImage);
   const side = !!(m.note || m.badge || m.highlight || m.closing || m.year === "2025");
-  const width = media && side ? "lg:w-[min(66vw,1250px)]" : media || side ? "lg:w-[min(46vw,880px)]" : "lg:w-[min(30vw,560px)]";
+  const width = media && side ? 1250 : media || side ? 880 : 560;
   return (
-    <div className={`relative flex w-full shrink-0 flex-col py-8 lg:h-full lg:justify-center lg:py-0 lg:pb-32 ${width}`}>
+    <div className="relative flex w-full shrink-0 flex-col py-8 lg:h-full lg:justify-center lg:py-0 lg:pb-32 lg:[width:var(--pw)]" style={{ ["--pw" as string]: fl(width, Math.round(width * 0.6)) }}>
       <div className="flex flex-col lg:flex-row lg:items-start" style={{ gap: fl(40, 20) }}>
         {media && (
           <div className="flex shrink-0 flex-col items-start" style={{ gap: fl(22, 12) }}>
@@ -196,7 +196,7 @@ export function StoryTimeline({ headingLevel = "h1" }: { headingLevel?: "h1" | "
           <Panel key={m.year} m={m} />
         ))}
 
-        <div className="hidden w-[14vw] shrink-0 lg:block" aria-hidden />
+        <div className="hidden shrink-0 lg:block" style={{ width: fl(270, 100) }} aria-hidden />
       </div>
 
       <div className="absolute inset-x-0 bottom-0 hidden h-1 bg-white/20 lg:block" aria-hidden>

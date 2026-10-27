@@ -141,8 +141,11 @@ Satvik supplied 1920×1080 frames of each homepage section. Every measured size
 (button 347×82 / 354×102, product tiles 331×413, story photo 630px square with
 a 560×130 caption pill, promise chips 84px tall, testimonial row 317|378|815|317
 at 487px, footer columns at x=120/988/1412, 120px gutters) is now expressed with
-`fl()` in `lib/fluid.ts`: the frame value scales with viewport width, capped at
-the frame size and floored for phones. The red edge squares were removed from
+`fl()` in `lib/fluid.ts`. The unit `--fs` (globals.css) is one frame pixel on the
+current viewport, `min(100vw/1920, 100svh/1080)`, so sizes scale with both width
+and height and a section fits the screen the way its frame does (a 1536×728
+laptop viewport renders everything at 0.67×), capped at the frame size and
+floored for phones. The red edge squares were removed from
 the hero; the other sections keep them only where the frames show them (none on
 the homepage). Promise chips alternate filled/outline as in the frame.
 
