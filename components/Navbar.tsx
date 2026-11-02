@@ -39,9 +39,9 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   const linkCls = (href: string) =>
-    `relative py-1 font-medium transition-colors after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-300 after:ease-smooth hover:after:scale-x-100 ${
+    `py-1 font-medium transition-colors ${
       light ? "text-white/90 hover:text-white" : "text-ink/80 hover:text-ink"
-    } ${isActive(href) ? (light ? "text-white after:scale-x-100" : "text-orange-700 after:scale-x-100") : ""}`;
+    } ${isActive(href) ? (light ? "text-white" : "text-orange") : ""}`;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50">

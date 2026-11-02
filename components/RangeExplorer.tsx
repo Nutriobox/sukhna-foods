@@ -156,12 +156,9 @@ export function RangeExplorer() {
         <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(14, 10), paddingInline: fl(60, 16) }}>
           {RANGE.map((cat) => (
             <li key={cat.slug} className="snap-start shrink-0">
-              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(210, 108), gap: fl(22, 10) }}>
-                <span
-                  className="relative grid place-items-center overflow-hidden rounded-full bg-white transition-transform duration-300 ease-smooth group-hover:-translate-y-1"
-                  style={{ width: fl(200, 108), height: fl(200, 108), padding: fl(14, 7), boxShadow: "0 10px 24px rgba(60,40,20,0.14), 0 24px 40px rgba(60,40,20,0.10)" }}
-                >
-                  <Image src={cat.thumb} alt="" width={360} height={360} className="food-shadow h-full w-full object-contain" sizes="200px" />
+              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(210, 108), gap: fl(18, 10) }}>
+                <span className="relative grid place-items-center transition-transform duration-300 ease-smooth group-hover:-translate-y-1" style={{ width: fl(170, 100), height: fl(170, 100) }}>
+                  <Image src={cat.thumb} alt="" width={360} height={360} className="food-shadow h-full w-full object-contain" sizes="170px" />
                 </span>
                 <span className="font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(20, 12) }}>{cat.label}</span>
               </a>
