@@ -152,18 +152,18 @@ export function RangeExplorer() {
   return (
     <>
       {/* Circular category selector */}
-      <nav aria-label="Categories" className="relative mt-12 sm:mt-16">
-        <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(40, 16), paddingInline: fl(120, 20) }}>
+      <nav aria-label="Categories" className="relative" style={{ marginTop: fl(40, 24) }}>
+        <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(14, 10), paddingInline: fl(60, 16) }}>
           {RANGE.map((cat) => (
             <li key={cat.slug} className="snap-start shrink-0">
-              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(170, 96), gap: fl(18, 10) }}>
+              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(210, 108), gap: fl(22, 10) }}>
                 <span
-                  className="grid place-items-center overflow-hidden rounded-full border border-ink/10 bg-white transition-[border-color,transform] duration-300 ease-smooth group-hover:-translate-y-1 group-hover:border-orange"
-                  style={{ width: fl(150, 84), height: fl(150, 84), padding: fl(10, 6) }}
+                  className="relative grid place-items-center overflow-hidden rounded-full bg-white transition-transform duration-300 ease-smooth group-hover:-translate-y-1"
+                  style={{ width: fl(200, 108), height: fl(200, 108), padding: fl(14, 7), boxShadow: "0 10px 24px rgba(60,40,20,0.14), 0 24px 40px rgba(60,40,20,0.10)" }}
                 >
-                  <Image src={cat.thumb} alt="" width={300} height={300} className="h-full w-full object-contain" sizes="150px" />
+                  <Image src={cat.thumb} alt="" width={360} height={360} className="food-shadow h-full w-full object-contain" sizes="200px" />
                 </span>
-                <span className="font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(18, 11) }}>{cat.label}</span>
+                <span className="font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(20, 12) }}>{cat.label}</span>
               </a>
             </li>
           ))}

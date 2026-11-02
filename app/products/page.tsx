@@ -16,8 +16,8 @@ export default function ProductsPage() {
   return (
     <>
       <Navbar solid />
-      <main id="main" className="pt-28 sm:pt-36">
-        <h1 className="shell text-center font-black text-[clamp(2.6rem,8vw,6.2rem)] uppercase leading-[0.92] tracking-[-0.01em] text-ink">
+      <main id="main" className="pt-24 sm:pt-28">
+        <h1 className="shell text-center font-black text-[clamp(2.6rem,8vw,7.2rem)] uppercase leading-[0.9] tracking-[-0.01em] text-ink">
           Explore
           <br />
           What&apos;s{" "}
