@@ -15,13 +15,13 @@ export type Featured = {
 
 export const FEATURED: Featured[] = [
   { name: "Aloo Paratha", pack: "400g", image: "/food/cut/cut-paranthas.png" },
-  { name: "Aloo Samosa", pack: "400g", image: "/shelf/aloo-samosa.jpg", tile: true },
+  { name: "Aloo Samosa", pack: "400g", image: "/food/cut/cut-samosas.png" },
   { name: "Paneer Biryani", pack: "400g", image: "/shelf/paneer-biryani.jpg", tile: true },
-  { name: "Aloo Poori", pack: "250g", image: "/shelf/aloo-poori.jpg", tile: true },
+  { name: "Aloo Poori", pack: "250g", image: "/food/cut/cut-aloo-poori.png" },
   { name: "Momo", pack: "400g", image: "/food/cut/cut-momos.png" },
-  { name: "Seekh Kebab", pack: "400g", image: "/food/cut/cut-kebabs.png" },
+  { name: "Hara Bhara Kebab", pack: "400g", image: "/food/cut/cut-kebabs.png" },
   { name: "Spring Roll", pack: "400g", image: "/food/cut/cut-spring-rolls.png" },
-  { name: "Dal Makhani", pack: "1kg", image: "/food/cut/cut-gravies.png" },
+  { name: "Dal Makhani", pack: "1kg", image: "/food/cut/cut-dal-makhani.png" },
 ];
 
 export type Recipe = { name: string; veg: boolean };
