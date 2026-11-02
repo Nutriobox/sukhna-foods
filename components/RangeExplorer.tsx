@@ -5,15 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { fl } from "@/lib/fluid";
 import { RANGE, type RangeCategory } from "@/lib/range";
-import { EdgeMark } from "./EdgeMark";
 
 type Diet = "all" | "veg" | "non-veg";
-
-const DIETS: { key: Diet; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "veg", label: "Veg" },
-  { key: "non-veg", label: "Non-Veg" },
-];
 
 function matches(cat: RangeCategory, q: string) {
   if (!q) return true;
@@ -53,15 +46,36 @@ function RowVideo({ src, poster, alt }: { src: string; poster: string; alt: stri
   );
 }
 
+// Pill chip for each recipe, matching the frames:
+// - non-veg: solid orange with a small triangle marker to the left of the label
+// - veg: solid green, no marker
+function RecipeChip({ name, veg }: { name: string; veg: boolean }) {
+  return (
+    <li
+      className={`inline-flex items-center rounded-full font-bold text-white leading-none ${veg ? "bg-veg" : "bg-orange"}`}
+      style={{ paddingInline: fl(26, 14), height: fl(56, 36), fontSize: fl(22, 13), gap: fl(10, 6) }}
+    >
+      {!veg && (
+        <span aria-hidden style={{ fontSize: fl(16, 10), lineHeight: 1 }}>▲</span>
+      )}
+      <span>
+        <span className="sr-only">{veg ? "Vegetarian: " : "Non-vegetarian: "}</span>
+        {name}
+      </span>
+    </li>
+  );
+}
+
 function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Diet }) {
   const recipes = cat.recipes.filter((r) => diet === "all" || (diet === "veg" ? r.veg : !r.veg));
   const flip = index % 2 === 1;
   return (
     <article
       id={cat.slug}
-      className={`grid scroll-mt-28 items-center gap-8 lg:grid-cols-2 lg:gap-14 ${flip ? "lg:[&>*:first-child]:order-2" : ""}`}
+      className={`grid scroll-mt-28 bg-white lg:grid-cols-2 ${flip ? "lg:[&>*:first-child]:order-2" : ""}`}
+      style={{ minHeight: fl(640, 320) }}
     >
-      <div className="relative aspect-[4/3] overflow-hidden rounded-[22px] bg-cream-100 sm:rounded-card">
+      <div className="relative aspect-[4/3] overflow-hidden bg-cream-100 lg:aspect-auto">
         {cat.video ? (
           <RowVideo src={cat.video} poster={cat.photo} alt={cat.photoAlt} />
         ) : (
@@ -75,43 +89,52 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
         )}
       </div>
 
-      <div className="lg:px-4">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h3 className="flex items-baseline gap-3 text-[clamp(1.7rem,3vw,2.3rem)] tracking-tight text-ink">
-            <span className="font-semibold text-orange">{cat.n}</span>
-            <span className="font-normal">{cat.name}</span>
+      <div className="flex flex-col justify-center" style={{ padding: fl(70, 28), gap: fl(28, 14) }}>
+        <div className="flex flex-wrap items-baseline" style={{ gap: fl(26, 10) }}>
+          <h3 className="flex items-baseline font-medium tracking-tight text-ink" style={{ fontSize: fl(56, 28), gap: fl(20, 10) }}>
+            <span className="font-semibold">{cat.n}</span>
+            <span>{cat.name}</span>
           </h3>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-mute">
-            {[cat.veg && "Veg", cat.nonVeg && "Non-Veg"].filter(Boolean).join(" · ")}
+          <p className="font-semibold uppercase tracking-[0.14em] text-ink-mute" style={{ fontSize: fl(18, 11) }}>
+            {[cat.veg && "Veg", cat.nonVeg && "Non-Veg"].filter(Boolean).join(".  ")}{cat.veg && cat.nonVeg ? "." : ""}
           </p>
         </div>
 
-        <p className="mt-4 max-w-[36rem] text-[15px] leading-relaxed text-ink-soft">{cat.body}</p>
+        <p className="max-w-[36rem] text-ink-soft" style={{ fontSize: fl(22, 14), lineHeight: 1.55 }}>
+          {cat.body}
+        </p>
 
-        <p className="caps mt-7 text-[11px] tracking-[0.12em] text-ink">Signature recipes: a taste of the range</p>
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {recipes.map((r) => (
-            <li
-              key={r.name}
-              className={`rounded-full px-3.5 py-1.5 text-[13px] font-medium text-white ${r.veg ? "bg-veg" : "bg-orange-700"}`}
-            >
-              <span className="sr-only">{r.veg ? "Vegetarian: " : "Non-vegetarian: "}</span>
-              {r.name}
-            </li>
-          ))}
-        </ul>
+        <div>
+          <p className="font-bold uppercase tracking-[0.08em] text-ink" style={{ fontSize: fl(18, 11) }}>
+            Signature Recipes <span className="font-normal">—</span> A Taste of the Range
+          </p>
+          <ul className="mt-4 flex flex-wrap" style={{ gap: fl(14, 8) }}>
+            {recipes.map((r) => (
+              <RecipeChip key={r.name} name={r.name} veg={r.veg} />
+            ))}
+          </ul>
+        </div>
 
         <Link
           href={`/contact?topic=custom&range=${cat.slug}`}
-          className="mt-6 inline-block text-[15px] font-medium text-orange-700 underline-offset-4 transition-colors hover:text-orange hover:underline"
+          className="font-semibold text-orange hover:text-orange-700"
+          style={{ fontSize: fl(22, 14) }}
         >
-          Customise your recipe
-          <span className="block text-[13px] font-normal text-ink-mute">(non-veg, veg)</span>
+          Customise your recipe.
+          <span className="mt-1 block font-normal text-ink-mute" style={{ fontSize: fl(16, 11) }}>
+            (non-veg,&nbsp; veg)
+          </span>
         </Link>
       </div>
     </article>
   );
 }
+
+const DIETS: { key: Diet; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "veg", label: "Vegetarian" },
+  { key: "non-veg", label: "Non-Veg" },
+];
 
 export function RangeExplorer() {
   const [query, setQuery] = useState("");
@@ -130,8 +153,6 @@ export function RangeExplorer() {
     <>
       {/* Circular category selector */}
       <nav aria-label="Categories" className="relative mt-12 sm:mt-16">
-        <EdgeMark side="left" top="-10%" className="hidden sm:block" />
-        <EdgeMark side="right" top="-10%" className="hidden sm:block" />
         <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(40, 16), paddingInline: fl(120, 20) }}>
           {RANGE.map((cat) => (
             <li key={cat.slug} className="snap-start shrink-0">
@@ -142,7 +163,7 @@ export function RangeExplorer() {
                 >
                   <Image src={cat.thumb} alt="" width={300} height={300} className="h-full w-full object-contain" sizes="150px" />
                 </span>
-                <span className="caps leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(16, 10) }}>{cat.label}</span>
+                <span className="font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(18, 11) }}>{cat.label}</span>
               </a>
             </li>
           ))}
@@ -150,15 +171,14 @@ export function RangeExplorer() {
       </nav>
 
       {/* Intro + search + diet */}
-      <section className="relative mt-20 sm:mt-24">
-        <EdgeMark side="left" top="0" className="hidden sm:block" />
+      <section className="relative" style={{ marginTop: fl(100, 48) }}>
         <div className="shell">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <h2 className="text-[clamp(1.8rem,3.4vw,2.6rem)] font-normal tracking-tight text-ink">
+              <h2 className="font-bold tracking-tight text-ink" style={{ fontSize: fl(60, 28), lineHeight: 1.05 }}>
                 Where Great Food Is Made
               </h2>
-              <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
+              <p className="mt-4 text-ink-soft" style={{ fontSize: fl(22, 14), lineHeight: 1.5, maxWidth: fl(760, 520) }}>
                 We work across world cuisines: Indian, Mughlai, Pan-Asian and street-food
                 favourites, so kebabs, biryanis, samosas, gravies, momos and beverages all
                 carry the same authentic taste, batch after batch.
@@ -168,18 +188,12 @@ export function RangeExplorer() {
             <form
               role="search"
               onSubmit={(e) => e.preventDefault()}
-              className="flex flex-wrap items-center gap-3"
+              className="flex flex-wrap items-center"
+              style={{ gap: fl(14, 10) }}
             >
               <label className="relative block">
                 <span className="sr-only">Search the range</span>
-                <svg
-                  aria-hidden
-                  width="16"
-                  height="16"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-mute"
-                >
+                <svg aria-hidden viewBox="0 0 16 16" fill="none" className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-ink-mute" style={{ width: fl(18, 14), height: fl(18, 14) }}>
                   <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.6" />
                   <path d="m11 11 3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                 </svg>
@@ -188,20 +202,22 @@ export function RangeExplorer() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search"
-                  className="h-11 w-56 rounded-full border border-ink/15 bg-white pl-10 pr-4 text-[15px] text-ink placeholder:text-ink-mute focus:border-orange focus:outline-none"
+                  className="rounded-full border border-ink/20 bg-transparent text-ink placeholder:text-ink-mute focus:border-orange focus:outline-none"
+                  style={{ height: fl(58, 40), width: fl(300, 190), paddingLeft: fl(50, 36), paddingRight: fl(24, 14), fontSize: fl(18, 14) }}
                 />
               </label>
 
-              <div role="group" aria-label="Diet" className="flex rounded-full border border-ink/15 bg-white p-1">
+              <div role="group" aria-label="Diet" className="flex rounded-full border border-ink/20" style={{ padding: fl(4, 3) }}>
                 {DIETS.map((d) => (
                   <button
                     key={d.key}
                     type="button"
                     onClick={() => setDiet(d.key)}
                     aria-pressed={diet === d.key}
-                    className={`h-9 rounded-full px-4 text-[14px] font-medium transition-colors ${
-                      diet === d.key ? "bg-orange-700 text-white" : "text-ink/70 hover:text-ink"
+                    className={`rounded-full font-semibold transition-colors ${
+                      diet === d.key ? "bg-orange text-white" : "text-ink/70 hover:text-ink"
                     }`}
+                    style={{ height: fl(50, 34), paddingInline: fl(26, 14), fontSize: fl(18, 13) }}
                   >
                     {d.label}
                   </button>
@@ -210,7 +226,7 @@ export function RangeExplorer() {
             </form>
           </div>
 
-          <div className="mt-12 space-y-16 sm:mt-16 sm:space-y-24" aria-live="polite">
+          <div style={{ marginTop: fl(80, 40), display: "grid", gap: fl(40, 20) }} aria-live="polite">
             {visible.length === 0 ? (
               <p className="rounded-2xl bg-cream-100 px-6 py-10 text-center text-ink-soft">
                 Nothing in the range matches &ldquo;{query}&rdquo;. Try a dish name like momos
