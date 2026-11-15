@@ -64,7 +64,52 @@ navigation (for repeated `PART_EditableTextBox` / `PART_Button`). Reuse
 `pact_agent.py` helpers where they fit: `set_combo`, `pick_list_item`, `read_doc_no`,
 `cmd_post`, `_write_result`.
 
-## 4. The PACT step sequence (from the PSR recording — the ground truth)
+## 3a. CONFIRMED on the box — live pairing 2026-11-15 (supersedes §4/§5 below)
+
+**Screen:** the job is created on **PRODUCTION ▸ Jobs ▸ Add** → the **"Add Jobs"** form
+(not "Add Cost Center" — the recording's `AddCostCenterViewModel` label was misleading).
+PACT runs **maximized at 1366×728**.
+
+**The Output grid is custom-drawn and NOT UIA-addressable** — `descendants()` finds 0
+`DataItem`/`Table`/`DataGrid`; `from_point` only ever returns the `TabControl` wrapper.
+So grid cells must be driven by **window-relative coordinates** (fractions of the
+maximized window). Header fields use locked `auto_id`s.
+
+**Locked header auto_ids (proven with `fill_job.py`):**
+| Field | auto_id |
+|---|---|
+| Group (production-date combo) | `2269` (type `dd-mm-yyyy` + `{ENTER}` filters to the day's group) |
+| Name (product/doc) | `2267` (set by clipboard paste — keeps parens) |
+| Job Size | `2323` |
+| BatchSeqNo | `2275` · Status `2268` · Currency `557015` |
+
+**`create_job` recipe (authoritative — from the operator):**
+1. Group combo (`2269`) = production-date group.
+2. Click **Output** tab.
+3. **Paste** `bomName` into the **BOM cell**, row 1 (`fx≈0.13, fy≈0.60`). — **CONFIRMED pastes.**
+4. **Left-click the Sno cell to SELECT the row, THEN right-click it** (`fx≈0.055, fy≈0.60`)
+   → click **"All Stages"**. — **CONFIRMED loads Stage 1 + Stage 2.**
+   - Gotchas: the left-click-to-select is **required** or no menu appears. The context
+     menu is **hosted inside the PACT window** — locate it with
+     `w.child_window(title="All Stages", control_type="MenuItem")`, NOT the global
+     `find_elements` (which returns []).
+5. Grid **Size** col = batch count; **Unit** col = `BOM`. — **OPEN / still TUNE.**
+   My coordinate edits (`Size fx≈0.44`, `Unit fx≈0.54` at `fy 0.60`) **misfired**: result
+   was **3 rows** (a duplicate), row 1 Unit=`QTY` not `BOM`, and a stray `4173.913` in a
+   Size cell. Clean target from the manual form = **2 rows, each Size=4 / Unit=BOM**.
+   Next: calibrate per-row (rows at `fy≈0.60` and `≈0.645`), and check whether Size/Unit
+   actually need editing or just inherit from Job Size (the manual form had them right
+   without touching each cell).
+6. **Name** (`2267`) = `docName`; **Job Size** (`2323`) = batch count; click **Save** (`title="Save"`).
+
+**`post_pmr` side:** NOT yet tuned (Pending List → Stage 1/2 Select All → per-batch Gms
+→ Post). Next session. The dry-run pipeline (app → Supabase → watcher → agent → Submitted)
+is fully proven, incl. secondary-packaging expansion.
+
+Current `pmr_agent.py` `create_job` already encodes steps 1–4, 6 as above; step 5 is
+flagged TUNE in-code.
+
+## 4. The PACT step sequence (from the PSR recording — historical; see §3a for the truth)
 
 ### `create_job(job)` — Add Cost Center voucher
 1. Double-click **DB View** (`PACT.VIEWMODEL.DBViewViewModel`).

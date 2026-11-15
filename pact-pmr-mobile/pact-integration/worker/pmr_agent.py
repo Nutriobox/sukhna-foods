@@ -102,33 +102,57 @@ def live_run(req):
         try: fn(); log("  ok:", desc)
         except Exception as e: log("  TUNE:", desc, "->", e); raise
 
+    # --- coordinate helpers for the Output grid (custom-drawn, NOT UIA-addressable) ---
+    # Cells are driven by window-relative fractions of the maximized window (confirmed
+    # 1366x728 on the box). Row 1 sits at FY1; columns measured from the Add Jobs form.
+    from pywinauto import mouse
+    from pywinauto.keyboard import send_keys
+    import time as _t
+    def _xy(fx, fy):
+        r = win().rectangle(); return (r.left + int(r.width()*fx), r.top + int(r.height()*fy))
+    def grid_click(fx, fy, button="left"):
+        x, y = _xy(fx, fy)
+        (mouse.right_click if button == "right" else mouse.click)(coords=(x, y)); _t.sleep(0.3)
+    def grid_paste(fx, fy, text):
+        import pyperclip; x, y = _xy(fx, fy)
+        mouse.double_click(coords=(x, y)); _t.sleep(0.25)
+        pyperclip.copy(str(text)); send_keys("^a^v"); _t.sleep(0.3); send_keys("{ENTER}"); _t.sleep(0.5)
+    def grid_set(fx, fy, text):
+        x, y = _xy(fx, fy); mouse.double_click(coords=(x, y)); _t.sleep(0.25)
+        send_keys("^a"); send_keys(str(text), with_spaces=True); _t.sleep(0.2); send_keys("{ENTER}"); _t.sleep(0.4)
+
     def create_job(job):
-        """Add Cost Center job voucher. Recording order (Recording_20261114_1405):
-        DBView -> Cost Center -> Show Calendar(date) -> Add Cost Center ->
-        click 'Output' -> type product to filter -> click product row ->
-        RIGHT-CLICK the row -> 'All Stages' (loads Stage 1 + Stage 2 recipe) ->
-        copy BOM name (Ctrl-C) & paste into Name -> set Group/BatchSeqNo/Job Size -> Save.
-        Doc name = '<product> <dd-mm-yyyy> <N>BATCH'."""
+        """Authoritative flow (confirmed with the operator + PSR recording) on the
+        PRODUCTION > Jobs > Add Jobs form. The Output grid is custom-drawn and NOT
+        UIA-addressable, so its cells are driven by window-relative COORDINATES;
+        header fields use the locked auto_ids. Assumes a FRESH Add Jobs form is open
+        (navigation Production ribbon -> Jobs -> Add is still TUNE / caller's job).
+
+          1. Group combo (2269) = production-date group (type dd-mm-yyyy + Enter).
+          2. Output tab.
+          3. PASTE the app-selected BOM name into the BOM cell of row 1.
+          4. Right-click the Sno cell of row 1 -> 'All Stages' (loads Stage 1 + Stage 2).
+          5. Grid Size column (row 1) = batch count; Unit column = 'BOM'.
+          6. Name (2267) = docName  = '<bomName> <dd-mm-yyyy> <N>BATCH' (kept == app docName
+             so post_pmr can find the row in Pending List).
+          7. Job Size (2323) = batch count.
+          8. Save.
+        """
         log("create_job:", job["docName"]); w = win()
-        step("open DB view",      lambda: dbl(w, auto_id="PACT.VIEWMODEL.DBViewViewModel"))
-        step("Cost Center",       lambda: click(w, auto_id="PACT.VIEWMODEL.CostCenterViewModel"))
-        step("open calendar",     lambda: click(w, title="Show Calendar"))
-        step(f"pick day {DAY}",   lambda: click(w, title=DAY))
-        step("Add cost center",   lambda: click(w, auto_id="PACT.VIEWMODEL.AddCostCenterViewModel"))
-        # --- load the product's recipe into the Output grid (TUNE: capture IDs on the box) ---
-        step("click Output",      lambda: click(w, title="Output"))
-        step("type product",      lambda: w.type_keys(job["bomName"].split("(")[0].strip(), with_spaces=True))
-        row = w.child_window(title_re=re.escape(job["bomName"]) + r".*")   # product text row in grid
-        step("select product row", lambda: row.wait("visible", timeout=12).click_input())
-        step("right-click row",    lambda: row.click_input(button="right"))
-        step("All Stages",         lambda: click(w, title="All Stages"))   # NB: plural, from recording
-        # --- fill the job header fields (LOCKED auto_ids) ---
-        # Name: paste literally so "(1 KG)" parens are preserved.
-        step("Name (paste)",   lambda: paste_literal(w, job["bomName"], auto_id="2267"))
-        step("Group (date)",   lambda: (typ(w, DMY, auto_id="2269"), w.type_keys("{ENTER}")))
-        if job.get("jobSize") is not None:
-            step("Job Size",   lambda: typ(w, job["jobSize"], auto_id="2323"))
-        step("save job", lambda: click(w, title_re=r"^Save$|^PSave$|.*Save.*"))
+        n = int(job.get("batches") or 1)
+        # grid-cell fractions (TUNE if the window size/layout changes) -- row 1 at FY1
+        F_SNO, F_BOM, F_SIZE, F_UNIT, FY1 = 0.055, 0.13, 0.44, 0.54, 0.60
+        step("Group (date)",     lambda: (typ(w, DMY, auto_id="2269"), w.type_keys("{ENTER}")))
+        step("Output tab",       lambda: click(w, title="Output"))
+        step("paste BOM->cell",  lambda: grid_paste(F_BOM, FY1, job["bomName"]))     # CONFIRMED mechanism
+        step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first
+        step("right-click Sno",  lambda: grid_click(F_SNO, FY1, button="right"))      # CONFIRMED
+        step("All Stages",       lambda: click(w, title="All Stages", control_type="MenuItem"))  # CONFIRMED
+        step("grid Size=batches", lambda: grid_set(F_SIZE, FY1, n))                   # TUNE: confirm cell coords
+        step("grid Unit=BOM",     lambda: grid_set(F_UNIT, FY1, "BOM"))              # TUNE: confirm cell coords
+        step("Name (paste)",     lambda: paste_literal(w, job["docName"], auto_id="2267"))
+        step("Job Size",         lambda: typ(w, n, auto_id="2323"))
+        step("Save",             lambda: click(w, title_re=r"^Save$|^PSave$|.*Save.*"))
         rd = H("read_doc_no")
         return (rd(w) if rd else job["docName"])
 
