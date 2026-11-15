@@ -40,8 +40,8 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
 
   const linkCls = (href: string) =>
     `py-1 font-semibold transition-colors ${
-      light ? "text-white hover:text-white/85" : "text-ink hover:text-ink/70"
-    } ${isActive(href) ? (light ? "text-white" : "text-orange") : ""}`;
+      light ? "text-white hover:text-white/85" : "text-orange hover:text-ink"
+    } ${isActive(href) ? (light ? "text-white" : "text-ink") : ""}`;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50">
