@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "PACT PMR",
+    "slug": "pact-pmr",
+    "scheme": "pactpmr",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": false,
+    "splash": {
+      "backgroundColor": "#0b7a3b"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sukhnafoods.pactpmr"
+    },
+    "android": {
+      "package": "com.sukhnafoods.pactpmr",
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "extra": {
+      "bomUrl": "https://opsdashboard.sukhnafoods.com/api/costing/bom",
+      "pmrApi": "https://opsdashboard.sukhnafoods.com",
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "041f4ded-9a69-4dba-8ec6-46c923575be1"
+      }
+    },
+    "owner": "mayankrawat"
+  }
+}

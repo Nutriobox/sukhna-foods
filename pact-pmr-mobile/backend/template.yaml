@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Sukhna Job + PMR backend - groups, jobs, batch PMRs, BOM autofetch, PACT posting.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Timeout: 20
+    MemorySize: 256
+    Architectures: [arm64]
+    Environment:
+      Variables:
+        GROUPS_TABLE: !Ref GroupsTable
+        JOBS_TABLE: !Ref JobsTable
+        PMRS_TABLE: !Ref PmrsTable
+        EXPORT_BUCKET: !Ref ExportBucket
+
+Resources:
+  GroupsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: productionDate, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: byDate
+          KeySchema: [{ AttributeName: productionDate, KeyType: HASH }]
+          Projection: { ProjectionType: ALL }
+
+  JobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: groupId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: byGroup
+          KeySchema: [{ AttributeName: groupId, KeyType: HASH }]
+          Projection: { ProjectionType: ALL }
+
+  PmrsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: id, AttributeType: S }
+        - { AttributeName: groupId, AttributeType: S }
+      KeySchema:
+        - { AttributeName: id, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: byGroup
+          KeySchema: [{ AttributeName: groupId, KeyType: HASH }]
+          Projection: { ProjectionType: ALL }
+
+  # PACT ingests prepared vouchers from here (file drop). Swap for a direct PACT
+  # import API later by replacing the export step in src/pact.js.
+  ExportBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "sukhna-pmr-export-${Stage}-${AWS::AccountId}"
+
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref Stage
+      Cors:
+        AllowMethods: "'GET,POST,PUT,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: "'*'"
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: index.handler
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref GroupsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref JobsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref PmrsTable }
+        - S3CrudPolicy: { BucketName: !Sub "sukhna-pmr-export-${Stage}-${AWS::AccountId}" }
+      Events:
+        Proxy:
+          Type: Api
+          Properties: { RestApiId: !Ref Api, Path: /{proxy+}, Method: any }
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the app's EXPO_PUBLIC_API_URL
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Stage}"
+  ExportBucketName:
+    Value: !Ref ExportBucket

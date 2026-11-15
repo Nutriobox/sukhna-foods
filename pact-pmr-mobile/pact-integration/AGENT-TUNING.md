@@ -1,0 +1,126 @@
+# Tuning `pmr_agent.py` to live PACT — checklist
+
+Everything around the agent is built and dry-run-verified (app → Supabase →
+`pmr_watcher.py` → agent → write-back → Submitted tab). The **only** work left is
+filling in the real PACT clicks in `pmr_agent.py`'s `create_job()` and `post_pmr()`.
+This is the same iterative UI-automation your `pact_agent.py` dispatch flow went
+through (its `.bak_*` patch history). Budget ~1–2 focused hours on the box.
+
+## 0. Safety (read first)
+
+Two independent gates — PACT is touched only when **both** are set:
+- `C:\pact\ARM_PMR` exists **and**
+- env `PMR_LIVE=1`.
+
+Rules:
+- Tune with the watcher **stopped** and `ARM_PMR` **absent**. Run the agent by hand
+  (below) so you control every run.
+- First real posts: use **one fresh production day** no one else is posting.
+- `create_job`/`post_pmr` raise on the **first** control they can't find (the `step()`
+  wrapper), so early runs fail *before* any Save/Post — they can't create a voucher
+  until every prior step is mapped. Only once navigation is fully mapped does it reach
+  Save/Post, so do that first real Save under supervision.
+- If a wrong/duplicate voucher is ever created, you already have `cancel_old_jobs.py`.
+
+## 1. Put the full agent on the box
+
+The box currently has the **dry-run placeholder** `C:\pact\pmr_agent.py`. Replace it
+with the full recording-based draft from this repo:
+`pact-integration/worker/pmr_agent.py` (has `create_job`/`post_pmr` scaffolds,
+`PMR_LIVE` gate, `step()` logging, and the discovered control IDs). Copy it to
+`C:\pact\pmr_agent.py` (paste via a here-string, or commit to the repo and pull).
+It needs **pywinauto** (already installed — `pact_agent.py` uses it).
+
+## 2. Iteration loop (fast, no app/watcher needed)
+
+Make a one-job request file and run the agent directly, watching the log:
+
+```powershell
+cd C:\pact
+# a minimal request to post (edit bomName/date to a real product + fresh day):
+@'
+{"group":{"productionDate":"2026-11-20","createdBy":"tuning"},
+ "jobs":[{"bomCode":"BOM000158","bomName":"65 MASALA (1 KG)","docName":"65 MASALA (1 KG) 20-11-2026 1BATCH","batches":1,"isPack":false}],
+ "pmrs":[{"jobBomCode":"BOM000158","batchNo":1,"bomCode":"BOM000158","bomName":"65 MASALA (1 KG)","lines":[{"materialCode":"RM0075","materialName":"Basa Fish","qty":100,"uom":"Gms","stage":1}]}]}
+'@ | Set-Content C:\pact\tune_req.json -Encoding utf8
+$t=[System.IO.File]::ReadAllText("C:\pact\tune_req.json").TrimStart([char]0xFEFF); [System.IO.File]::WriteAllText("C:\pact\tune_req.json",$t,(New-Object System.Text.UTF8Encoding($false)))
+
+# open PACT, log in, then:
+$env:PMR_LIVE="1"; python pmr_agent.py tune_req.json
+type pmr_result.json
+```
+
+Read the log. Each UI action prints `ok: <desc>` or `TUNE: <desc> -> <error>`. The
+first `TUNE:` line is the control to fix next.
+
+## 3. Mapping a control
+
+When a step fails, find the real control with the inspectors already on the box
+(`inspect_pact.py` exact-title, `inspect2.py` all interactive controls — run with PACT
+on the relevant screen), or `pact_agent.py`'s own helpers. Then edit that `step(...)`
+in `pmr_agent.py` to use the right selector — prefer, in order:
+`auto_id="..."` (if unique) → `title="...", control_type="..."` → parent/child
+navigation (for repeated `PART_EditableTextBox` / `PART_Button`). Reuse
+`pact_agent.py` helpers where they fit: `set_combo`, `pick_list_item`, `read_doc_no`,
+`cmd_post`, `_write_result`.
+
+## 4. The PACT step sequence (from the PSR recording — the ground truth)
+
+### `create_job(job)` — Add Cost Center voucher
+1. Double-click **DB View** (`PACT.VIEWMODEL.DBViewViewModel`).
+2. **Cost Center** (`PACT.VIEWMODEL.CostCenterViewModel`) → pick the tree node.
+3. **Add** (`PACT.VIEWMODEL.AddCostCenterViewModel`).
+4. **Show Calendar** → select the production day. *(discovered: Button
+   title `Show Calendar`, auto_id `PART_Button` — non-unique, select by title.)*
+5. Choose the **product** = `job['bomName']` (the "Output" area; a combo /
+   checked-list — see `txtCheckedlistboxSearch` + `btnFilter`).
+6. Set the **batch count** = `job['batches']` (drives the `… NBATCH` doc name).
+7. **Save** *(discovered: Button auto_id `Save`; confirm vs `PSave`)*.
+8. Read the created doc number → return it (`read_doc_no`).
+
+### `post_pmr(job, bp)` — one batch PMR
+1. **Pending List** → open `job['docName']` (in a Dialog).
+2. **Stage 1** → **Select All** *(checked-list: `txtCheckedlistboxSearch` + `btnFilter`
+   + per-row CheckBox + a `Select All` checkbox)*.
+3. **Stage 2** → **Select All** (only if `bp['lines']` has any `stage==2`).
+4. Enter per-line **quantities** from `bp['lines']` (match each grid row by
+   `materialCode` / `materialName`; unit is `Gms` etc.).
+5. **Post** (`cmd_post`) → read the PMR number → return it.
+
+## 5. Discovered control IDs (from inspect2.py — confirm each)
+
+| Purpose | Selector |
+|---|---|
+| Calendar button | `title="Show Calendar"` (auto_id `PART_Button` repeats) |
+| Save | `auto_id="Save"` (also `PSave`/`PDetail`/`PCancel`) |
+| Material search | Edit `auto_id="txtCheckedlistboxSearch"` |
+| Material filter | Button `auto_id="btnFilter"` |
+| Combos | `auto_id` `lstLocation`, `lstDivision`, `drpType` |
+| Editable combo text | Edit `auto_id="PART_EditableTextBox"` (NON-UNIQUE — by parent) |
+
+## 6. Data contract (what the agent gets/returns)
+
+**Input** `pmr_request.json` = `production_jobs.payload`:
+`{ group:{productionDate,createdBy}, jobs:[{bomCode,bomName,docName,batches,isPack,parentBomCode}],
+   pmrs:[{jobBomCode,batchNo,bomCode,bomName,lines:[{materialCode,materialName,qty,uom,stage}]}] }`
+
+**Output** `pmr_result.json` (the watcher writes it back to `production_jobs.result`):
+`{ status:"ok"|"partial"|"error",
+   jobs:[{bomCode,docName,jobNo}],
+   pmrs:[{jobBomCode,batchNo,pmrNo}], note }`
+
+`status` must be `ok` only when **every** job + pmr got a real number; `partial` if
+some did; `error` if none. Keep `_write_result` writing those shapes.
+
+## 7. Go live
+
+Once `create_job`/`post_pmr` post one job + its batches cleanly by hand:
+1. Register `pmr_watcher.py` as a scheduled task **in the interactive Administrator
+   session** (so pywinauto can drive PACT), same as your other watchers.
+2. Set `PMR_LIVE=1` in that task's environment.
+3. `type nul > C:\pact\ARM_PMR` to arm it.
+4. Submit **one** day from the app, watch it post in PACT, confirm the numbers on the
+   Submitted tab. After a few clean days it's hands-off.
+
+**Golden rule (same as dispatch):** exactly one thing posts to PACT. Keep `ARM_PMR`
+absent until you're ready; `PMR_LIVE` is the second gate so dry-runs never fire.

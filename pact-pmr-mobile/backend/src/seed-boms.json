@@ -1,0 +1,89 @@
+[
+  {
+    "bomCode": "B000342",
+    "name": "ALOO SABJI (1 KG)",
+    "category": "Gravy",
+    "uom": "KG",
+    "sizeType": "1 KG",
+    "batchSize": 40,
+    "batchUom": "KG",
+    "hasSecondaryPackaging": true,
+    "secondaryBomCode": "B000359",
+    "stage1": [
+      { "materialCode": "RM-POT", "materialName": "Potato", "qtyPerBatch": 28, "uom": "KG" },
+      { "materialCode": "RM-ONI", "materialName": "Onion", "qtyPerBatch": 6, "uom": "KG" },
+      { "materialCode": "RM-OIL", "materialName": "Refined Oil", "qtyPerBatch": 4, "uom": "L" }
+    ],
+    "stage2": [
+      { "materialCode": "SPI-GM", "materialName": "Garam Masala", "qtyPerBatch": 0.4, "uom": "KG" },
+      { "materialCode": "SPI-SALT", "materialName": "Salt", "qtyPerBatch": 0.8, "uom": "KG" }
+    ]
+  },
+  {
+    "bomCode": "B000359",
+    "name": "ALOO SABJI (8 Pkt * 1000 Gms) PACK",
+    "category": "Gravy",
+    "uom": "CARTON",
+    "sizeType": "8 Pkt/Carton",
+    "batchSize": 8,
+    "batchUom": "CARTON",
+    "hasSecondaryPackaging": false,
+    "stage1": [
+      { "materialCode": "PKG-PKT", "materialName": "1kg Pouch", "qtyPerBatch": 64, "uom": "PCS" },
+      { "materialCode": "PKG-CTN", "materialName": "Carton 8pkt", "qtyPerBatch": 8, "uom": "PCS" },
+      { "materialCode": "PKG-TAPE", "materialName": "BOPP Tape", "qtyPerBatch": 0.5, "uom": "PCS" }
+    ],
+    "stage2": []
+  },
+  {
+    "bomCode": "BOM000158",
+    "name": "65 Masala (1 Kg)",
+    "category": "Gravy",
+    "uom": "PKT",
+    "sizeType": "1 KG",
+    "batchSize": 50,
+    "batchUom": "KG",
+    "hasSecondaryPackaging": false,
+    "stage1": [
+      { "materialCode": "RM-CHILI", "materialName": "Red Chili", "qtyPerBatch": 18, "uom": "KG" },
+      { "materialCode": "RM-CORI", "materialName": "Coriander", "qtyPerBatch": 20, "uom": "KG" }
+    ],
+    "stage2": [
+      { "materialCode": "SPI-CUMIN", "materialName": "Cumin", "qtyPerBatch": 6, "uom": "KG" }
+    ]
+  },
+  {
+    "bomCode": "BOM000157",
+    "name": "140g Basa Fish (10 Pkt/Bunch)",
+    "category": "Snacks",
+    "uom": "BUNCH",
+    "sizeType": "10 Pkt/Bunch",
+    "batchSize": 30,
+    "batchUom": "BUNCH",
+    "hasSecondaryPackaging": false,
+    "stage1": [
+      { "materialCode": "RM-FISH", "materialName": "Basa Fish", "qtyPerBatch": 42, "uom": "KG" },
+      { "materialCode": "RM-BATTER", "materialName": "Batter Mix", "qtyPerBatch": 8, "uom": "KG" }
+    ],
+    "stage2": [
+      { "materialCode": "PKG-BUNCH", "materialName": "Bunch Sleeve", "qtyPerBatch": 30, "uom": "PCS" }
+    ]
+  },
+  {
+    "bomCode": "BOM000159",
+    "name": "Activated Charcoal Lemonade (300ML)",
+    "category": "Beverages",
+    "uom": "BOTTLE",
+    "sizeType": "300 ML",
+    "batchSize": 200,
+    "batchUom": "BOTTLE",
+    "hasSecondaryPackaging": false,
+    "stage1": [
+      { "materialCode": "RM-LEMON", "materialName": "Lemon Conc.", "qtyPerBatch": 12, "uom": "L" },
+      { "materialCode": "RM-CHARC", "materialName": "Activated Charcoal", "qtyPerBatch": 0.2, "uom": "KG" }
+    ],
+    "stage2": [
+      { "materialCode": "PKG-BTL", "materialName": "300ml Bottle", "qtyPerBatch": 200, "uom": "PCS" }
+    ]
+  }
+]

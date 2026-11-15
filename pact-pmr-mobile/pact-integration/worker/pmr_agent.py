@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+# pmr_agent.py  -- posts ONE production submission (Job voucher + N batch PMRs) into PACT.
+#
+#   python pmr_agent.py pmr_request.json   ->  writes pmr_result.json
+#
+# Request (from the watcher's payload):
+#   { "group": {"productionDate":"2026-11-15","createdBy":"..."},
+#     "jobs":  [ {"bomCode","bomName","docName","batches","isPack","parentBomCode"} ],
+#     "pmrs":  [ {"jobBomCode","batchNo","bomCode","bomName",
+#                 "lines":[{"materialCode","materialName","qty","uom","stage"}]} ] }
+#
+# Result:
+#   { "status":"ok|partial|error",
+#     "jobs":[{"bomCode","docName","jobNo"}],
+#     "pmrs":[{"jobBomCode","batchNo","pmrNo"}],
+#     "note":"..." }
+#
+# MODES (both gated; nothing posts to PACT unless BOTH are set):
+#   - default / PMR_LIVE unset  -> DRY RUN: assigns placeholder numbers, no PACT. Use
+#     this to validate the Supabase -> watcher -> writeback loop end to end.
+#   - PMR_LIVE=1                 -> drives PACT.VIEW.exe via pywinauto.
+#
+# The PACT UI steps below are transcribed from the PSR recording of the manual flow
+# (Add Cost Center job -> Pending List -> Stage 1/2 Select All -> per-batch qty -> Post).
+# They MUST be tuned on the box during the first supervised run — reuse the proven
+# helpers already in pact_agent.py (set_combo, pick_list_item, read_doc_no, cmd_post,
+# _write_result) wherever marked TUNE.
+
+import os, sys, json, time, datetime, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RESULT_FILE = os.path.join(HERE, "pmr_result.json")
+LIVE = os.environ.get("PMR_LIVE") == "1"
+
+def log(*a): print(datetime.datetime.now().isoformat(timespec="seconds"), "[pmr_agent]", *a, flush=True)
+
+def write_result(status, jobs, pmrs, note=""):
+    json.dump({"status": status, "jobs": jobs, "pmrs": pmrs, "note": note},
+              open(RESULT_FILE, "w", encoding="utf-8"))
+    log("result:", status, f"{len(jobs)} jobs, {len(pmrs)} pmrs", note)
+
+# ---------------------------------------------------------------- DRY RUN
+def dry_run(req):
+    date = req["group"]["productionDate"].replace("-", "")
+    jobs_out, pmrs_out = [], []
+    for i, j in enumerate(req["jobs"], 1):
+        jobs_out.append({"bomCode": j["bomCode"], "docName": j["docName"], "jobNo": f"JOB/{date}/{i:03d}"})
+    for i, p in enumerate(req["pmrs"], 1):
+        pmrs_out.append({"jobBomCode": p["jobBomCode"], "batchNo": p["batchNo"], "pmrNo": f"PMR/{date}/{i:04d}"})
+    write_result("ok", jobs_out, pmrs_out, note="DRY RUN (PMR_LIVE not set) — no PACT posting")
+
+# ---------------------------------------------------------------- LIVE (PACT)
+def live_run(req):
+    # Imported lazily so DRY RUN needs no pywinauto install.
+    from pywinauto import Desktop            # noqa
+    # Prefer the proven helpers if present:
+    helpers = None
+    try:
+        import pact_agent as helpers          # reuse set_combo/pick_list_item/read_doc_no/...
+        log("using pact_agent helpers")
+    except Exception as e:
+        log("pact_agent helpers unavailable, using local fallbacks:", e)
+
+    date = req["group"]["productionDate"]
+    jobs_out, pmrs_out, errors = [], [], []
+
+    # --- CONTROL IDS ---
+    # Confirmed on the Add Jobs form (inspect4.py): these are LOCKED.
+    #   Group (production-date combo):  auto_id '2269'   (type "dd-mm-yyyy" -> filters to the day's group)
+    #   Name (product edit):            auto_id '2267'   (set via clipboard paste to keep parens)
+    #   BatchSeqNo (combo):             auto_id '2275'
+    #   Job Size (edit):                auto_id '2323'
+    #   Status (combo):                 auto_id '2268'    Currency (combo): '557015'
+    # Still to capture on the box (TUNE — marked below): the Output-grid product row,
+    # the right-click -> "All Stages" menu item, the "BOM" name field (Ctrl-C source),
+    # and the PMR Gms/qty grid cells. The flow below is the PSR recording's exact order
+    # (Recording_20261114_1405: Output -> type-filter -> click product row ->
+    #  right-click "All Stages" -> copy BOM name -> fill Group/Name/Size -> Save;
+    #  then Flows -> Pending List -> Stage 1 Select All -> Stage 2 Select All ->
+    #  per-batch Gms quantities -> Post).
+    DAY = str(int(date[8:10]))               # calendar day cell, e.g. "15" from 2026-11-15
+    DMY = f"{date[8:10]}-{date[5:7]}-{date[0:4]}"  # "15-11-2026" for the Group combo
+    H = lambda n: getattr(helpers, n, None) if helpers else None   # pact_agent helper or None
+
+    def paste_literal(w, text, **kw):
+        """Set an edit's text via clipboard so parentheses survive (type_keys eats '(' ')')."""
+        import pyperclip
+        c = w.child_window(**kw).wait("visible enabled", timeout=12); c.set_focus()
+        c.type_keys("^a{BACKSPACE}", set_foreground=True)
+        pyperclip.copy(str(text)); c.type_keys("^v", set_foreground=True)
+
+    # --- tiny pywinauto helpers (every control id below is TUNE: confirm vs your build) ---
+    def win():
+        f = H("pact_window")
+        return f() if f else Desktop(backend="uia").window(title_re=".*PACT RevenU.*")
+    def click(w, **kw):   w.child_window(**kw).wait("visible enabled", timeout=12).click_input()
+    def dbl(w, **kw):     w.child_window(**kw).wait("visible", timeout=12).double_click_input()
+    def typ(w, text, **kw):
+        c = w.child_window(**kw).wait("visible enabled", timeout=12); c.set_focus()
+        c.type_keys("^a{BACKSPACE}", set_foreground=True); c.type_keys(str(text), with_spaces=True, set_foreground=True)
+    def step(desc, fn):
+        try: fn(); log("  ok:", desc)
+        except Exception as e: log("  TUNE:", desc, "->", e); raise
+
+    def create_job(job):
+        """Add Cost Center job voucher. Recording order (Recording_20261114_1405):
+        DBView -> Cost Center -> Show Calendar(date) -> Add Cost Center ->
+        click 'Output' -> type product to filter -> click product row ->
+        RIGHT-CLICK the row -> 'All Stages' (loads Stage 1 + Stage 2 recipe) ->
+        copy BOM name (Ctrl-C) & paste into Name -> set Group/BatchSeqNo/Job Size -> Save.
+        Doc name = '<product> <dd-mm-yyyy> <N>BATCH'."""
+        log("create_job:", job["docName"]); w = win()
+        step("open DB view",      lambda: dbl(w, auto_id="PACT.VIEWMODEL.DBViewViewModel"))
+        step("Cost Center",       lambda: click(w, auto_id="PACT.VIEWMODEL.CostCenterViewModel"))
+        step("open calendar",     lambda: click(w, title="Show Calendar"))
+        step(f"pick day {DAY}",   lambda: click(w, title=DAY))
+        step("Add cost center",   lambda: click(w, auto_id="PACT.VIEWMODEL.AddCostCenterViewModel"))
+        # --- load the product's recipe into the Output grid (TUNE: capture IDs on the box) ---
+        step("click Output",      lambda: click(w, title="Output"))
+        step("type product",      lambda: w.type_keys(job["bomName"].split("(")[0].strip(), with_spaces=True))
+        row = w.child_window(title_re=re.escape(job["bomName"]) + r".*")   # product text row in grid
+        step("select product row", lambda: row.wait("visible", timeout=12).click_input())
+        step("right-click row",    lambda: row.click_input(button="right"))
+        step("All Stages",         lambda: click(w, title="All Stages"))   # NB: plural, from recording
+        # --- fill the job header fields (LOCKED auto_ids) ---
+        # Name: paste literally so "(1 KG)" parens are preserved.
+        step("Name (paste)",   lambda: paste_literal(w, job["bomName"], auto_id="2267"))
+        step("Group (date)",   lambda: (typ(w, DMY, auto_id="2269"), w.type_keys("{ENTER}")))
+        if job.get("jobSize") is not None:
+            step("Job Size",   lambda: typ(w, job["jobSize"], auto_id="2323"))
+        step("save job", lambda: click(w, title_re=r"^Save$|^PSave$|.*Save.*"))
+        rd = H("read_doc_no")
+        return (rd(w) if rd else job["docName"])
+
+    def post_pmr_doc(job, batches):
+        """Post ONE Pending-List document that carries all batches of a job -> N PMR vouchers.
+        Recording: Flows -> Pending List -> open '<product> <date> <N>BATCH' ->
+        Stage 1 -> Select All -> Stage 2 -> Select All ->
+        for each Batch tab: enter the Gms quantity per material line -> Post.
+        Returns a {batchNo: pmrNo} map. batches = this job's pmr entries (one per batch)."""
+        log("post_pmr_doc:", job["docName"], f"({len(batches)} batches)"); w = win()
+        step("Flows",         lambda: click(w, title="Flows"))
+        step("Pending List",  lambda: click(w, title="Pending List"))
+        step("open doc",      lambda: click(w, title=job["docName"]))
+        # select the whole recipe for both stages
+        step("Stage 1",       lambda: click(w, title="Stage 1"))
+        step("Stage 1 all",   lambda: click(w, title="Select All", control_type="CheckBox"))
+        has_s2 = any(l["stage"] == 2 for b in batches for l in b["lines"])
+        if has_s2:
+            step("Stage 2",     lambda: click(w, title="Stage 2"))
+            step("Stage 2 all", lambda: click(w, title="Select All", control_type="CheckBox"))
+        # per-batch Gms quantities (TUNE: Gms column cells show as "<n> (custom)" per material row)
+        for bp in batches:
+            try: step(f"Batch {bp['batchNo']} tab", lambda: click(w, title=f"Batch {bp['batchNo']}"))
+            except Exception as e: log("  TUNE batch tab:", bp["batchNo"], "->", e)
+            for ln in bp["lines"]:
+                try: typ(w, ln["qty"], title=ln["materialName"]); log("  qty ok:", bp["batchNo"], ln["materialCode"])
+                except Exception as e: log("  TUNE qty:", bp["batchNo"], ln["materialCode"], "->", e)
+        cmd_post = H("cmd_post")
+        if cmd_post:
+            import argparse; step("post", lambda: cmd_post(argparse.Namespace(wait=60)))
+        else:
+            step("post", lambda: click(w, title_re=r"^Post$|.*Post.*"))
+        rd_all = H("read_pmr_numbers")   # should return per-batch PMR numbers after Post
+        nums = rd_all(w, len(batches)) if rd_all else [None] * len(batches)
+        return {bp["batchNo"]: (nums[i] if i < len(nums) else None) for i, bp in enumerate(batches)}
+
+    for job in req["jobs"]:
+        try:
+            job_no = create_job(job)
+            jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": job_no})
+        except Exception as e:
+            errors.append(f"job {job['docName']}: {e}")
+            jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": None})
+
+    # PMRs: one Pending-List document per job carries all its batches -> post once, read N numbers.
+    by_job = {}
+    for p in req["pmrs"]:
+        by_job.setdefault(p["jobBomCode"], []).append(p)
+    for job_code, batches in by_job.items():
+        job = next((j for j in req["jobs"] if j["bomCode"] == job_code), None)
+        batches = sorted(batches, key=lambda b: b["batchNo"])
+        try:
+            num_map = post_pmr_doc(job, batches)
+        except Exception as e:
+            errors.append(f"pmr {job_code}: {e}")
+            num_map = {b["batchNo"]: None for b in batches}
+        for b in batches:
+            pmrs_out.append({"jobBomCode": job_code, "batchNo": b["batchNo"], "pmrNo": num_map.get(b["batchNo"])})
+
+    posted = [x for x in jobs_out if x["jobNo"]] and all(x["pmrNo"] for x in pmrs_out)
+    status = "ok" if posted and not errors else ("partial" if (any(x["jobNo"] for x in jobs_out) or any(x["pmrNo"] for x in pmrs_out)) else "error")
+    write_result(status, jobs_out, pmrs_out, note=" | ".join(errors)[:900])
+
+# ---------------------------------------------------------------- main
+def main():
+    if len(sys.argv) < 2:
+        write_result("error", [], [], note="no request file"); return
+    req = json.load(open(sys.argv[1], encoding="utf-8"))
+    log(f"request: {len(req.get('jobs', []))} jobs, {len(req.get('pmrs', []))} pmrs, live={LIVE}")
+    try:
+        (live_run if LIVE else dry_run)(req)
+    except Exception as e:
+        write_result("error", [], [], note=f"{type(e).__name__}: {e}")
+
+if __name__ == "__main__":
+    main()

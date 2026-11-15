@@ -1,0 +1,29 @@
+# deps
+node_modules/
+**/node_modules/
+
+# expo
+app/.expo/
+app/dist/
+app/web-build/
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.local
+app/.env
+backend/.env
+app/app.config.local.*
+
+# aws sam
+backend/.aws-sam/
+samconfig.toml
+
+# os / editor
+.DS_Store
+Thumbs.db
+*.log
+
+# Python
+__pycache__/
+*.pyc
