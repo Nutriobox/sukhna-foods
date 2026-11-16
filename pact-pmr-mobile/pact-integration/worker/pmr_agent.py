@@ -82,12 +82,22 @@ def live_run(req):
     DMY = f"{date[8:10]}-{date[5:7]}-{date[0:4]}"  # "15-11-2026" for the Group combo
     H = lambda n: getattr(helpers, n, None) if helpers else None   # pact_agent helper or None
 
+    def _clip_set(text):
+        """Put text on the Windows clipboard WITHOUT pyperclip (the box has no pyperclip).
+        The value is passed through an env var so PowerShell quoting never mangles
+        parentheses/spaces. Confirmed working on the box (Set-Clipboard)."""
+        import subprocess, os
+        env = dict(os.environ, PMR_CLIP=str(text))
+        subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", "Set-Clipboard -Value $env:PMR_CLIP"],
+            env=env, check=True, creationflags=0x08000000,  # CREATE_NO_WINDOW: no console flash
+        )
+
     def paste_literal(w, text, **kw):
         """Set an edit's text via clipboard so parentheses survive (type_keys eats '(' ')')."""
-        import pyperclip
         c = w.child_window(**kw).wait("visible enabled", timeout=12); c.set_focus()
         c.type_keys("^a{BACKSPACE}", set_foreground=True)
-        pyperclip.copy(str(text)); c.type_keys("^v", set_foreground=True)
+        _clip_set(text); c.type_keys("^v", set_foreground=True)
 
     # --- tiny pywinauto helpers (every control id below is TUNE: confirm vs your build) ---
     def win():
@@ -114,9 +124,10 @@ def live_run(req):
         x, y = _xy(fx, fy)
         (mouse.right_click if button == "right" else mouse.click)(coords=(x, y)); _t.sleep(0.3)
     def grid_paste(fx, fy, text):
-        import pyperclip; x, y = _xy(fx, fy)
+        x, y = _xy(fx, fy)
+        _clip_set(text)                                   # load clipboard BEFORE entering the cell
         mouse.double_click(coords=(x, y)); _t.sleep(0.25)
-        pyperclip.copy(str(text)); send_keys("^a^v"); _t.sleep(0.3); send_keys("{ENTER}"); _t.sleep(0.5)
+        send_keys("^a^v"); _t.sleep(0.3); send_keys("{ENTER}"); _t.sleep(0.5)
     def grid_set(fx, fy, text):
         x, y = _xy(fx, fy); mouse.double_click(coords=(x, y)); _t.sleep(0.25)
         send_keys("^a"); send_keys(str(text), with_spaces=True); _t.sleep(0.2); send_keys("{ENTER}"); _t.sleep(0.4)

@@ -86,7 +86,8 @@ maximized window). Header fields use locked `auto_id`s.
 **`create_job` recipe (authoritative — from the operator):**
 1. Group combo (`2269`) = production-date group.
 2. Click **Output** tab.
-3. **Paste** `bomName` into the **BOM cell**, row 1 (`fx≈0.13, fy≈0.60`). — **CONFIRMED pastes.**
+3. **Paste** `bomName` into the **BOM cell**, row 1 (`fx≈0.13, fy≈0.60`). — **OPEN: manual
+   paste works, automation does NOT land yet (see §3b).**
 4. **Left-click the Sno cell to SELECT the row, THEN right-click it** (`fx≈0.055, fy≈0.60`)
    → click **"All Stages"**. — **CONFIRMED loads Stage 1 + Stage 2.**
    - Gotchas: the left-click-to-select is **required** or no menu appears. The context
@@ -108,6 +109,33 @@ is fully proven, incl. secondary-packaging expansion.
 
 Current `pmr_agent.py` `create_job` already encodes steps 1–4, 6 as above; step 5 is
 flagged TUNE in-code.
+
+## 3b. BOM-cell input — the one remaining blocker (2026-11-16)
+
+The Output-grid BOM cell is the sole blocker for live `create_job`. Everything around it
+(Group combo, Sno left-click→right-click→All Stages, header auto_ids) is working.
+
+**What was tried, all failed to land text in the cell (row highlights yellow, cell stays empty):**
+- `send_keys` typing into the cell (with paren-escaping).
+- `tkinter` clipboard + double-click + `^v` (tkinter clipboard unreliable on the box).
+- `Set-Clipboard` + double-click + `^a^v` + Enter — console reported "pasted", cell empty.
+
+Manual paste by the operator **works**. So the cell's edit entry is something the automated
+double-click isn't triggering (likely a lookup/search popup or a combo that opens on click,
+and the paste/Enter dismisses it without committing). **Needs the operator to demonstrate the
+manual mechanism** (click the empty BOM cell → screenshot what opens: inline edit box? search
+popup? dropdown? "…" button? → paste/type the name → screenshot how it's confirmed), then
+replicate that exact interaction instead of a blind double-click.
+
+**Clipboard: pyperclip is NOT installed on the box.** `pmr_agent.py` now sets the clipboard
+via a stdlib helper `_clip_set(text)` that shells out to PowerShell `Set-Clipboard` (value
+passed through the `PMR_CLIP` env var so quoting never mangles parentheses/spaces;
+`CREATE_NO_WINDOW` so no console flash). Both `paste_literal` (Name field) and `grid_paste`
+(BOM cell) use it. No pyperclip import remains.
+
+**Group combo** also needs a robust selection method: typing `dd-mm-yyyy`+Enter left it empty;
+`{DOWN}{ENTER}` picked the wrong value. Manual dropdown selection of the dated group works.
+Open: type-to-filter then pick the matching item, or auto-create the group if missing.
 
 ## 4. The PACT step sequence (from the PSR recording — historical; see §3a for the truth)
 
