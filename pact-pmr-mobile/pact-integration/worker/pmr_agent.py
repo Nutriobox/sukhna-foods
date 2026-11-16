@@ -123,11 +123,20 @@ def live_run(req):
     def grid_click(fx, fy, button="left"):
         x, y = _xy(fx, fy)
         (mouse.right_click if button == "right" else mouse.click)(coords=(x, y)); _t.sleep(0.3)
-    def grid_paste(fx, fy, text):
+    def grid_combo(fx, fy, text):
+        """Output-grid BOM cell is an EDITABLE autocomplete combo (confirmed with the
+        operator 2026-11-16): SINGLE-click the cell to enter edit mode, then the typed
+        text filters a dropdown; committing the match binds the BOMID. We paste the
+        EXACT full BOM name (clipboard keeps the parens) so the filter resolves to the
+        unique row (names like 'ALOO SABJI (1 KG)' vs 'ALOO SABJI - APNI MANDI (1 KG)'
+        differ), then Enter commits it. One click, NOT double (double never opened the
+        editable combo -- that was the old blocker)."""
         x, y = _xy(fx, fy)
         _clip_set(text)                                   # load clipboard BEFORE entering the cell
-        mouse.double_click(coords=(x, y)); _t.sleep(0.25)
-        send_keys("^a^v"); _t.sleep(0.3); send_keys("{ENTER}"); _t.sleep(0.5)
+        mouse.click(coords=(x, y)); _t.sleep(0.4)         # single click -> editable combo
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)         # clear any pre-fill
+        send_keys("^v"); _t.sleep(0.8)                    # paste exact name -> filters dropdown to unique match
+        send_keys("{ENTER}"); _t.sleep(0.6)               # commit the matched BOM (TUNE: {DOWN}{ENTER} if Enter won't bind)
     def grid_set(fx, fy, text):
         x, y = _xy(fx, fy); mouse.double_click(coords=(x, y)); _t.sleep(0.25)
         send_keys("^a"); send_keys(str(text), with_spaces=True); _t.sleep(0.2); send_keys("{ENTER}"); _t.sleep(0.4)
@@ -141,7 +150,8 @@ def live_run(req):
 
           1. Group combo (2269) = production-date group (type dd-mm-yyyy + Enter).
           2. Output tab.
-          3. PASTE the app-selected BOM name into the BOM cell of row 1.
+          3. BOM cell (row 1) is an editable combo: single-click, type/paste the exact
+             BOM name to filter, Enter to commit the matched BOM.
           4. Right-click the Sno cell of row 1 -> 'All Stages' (loads Stage 1 + Stage 2).
           5. Grid Size column (row 1) = batch count; Unit column = 'BOM'.
           6. Name (2267) = docName  = '<bomName> <dd-mm-yyyy> <N>BATCH' (kept == app docName
@@ -155,7 +165,7 @@ def live_run(req):
         F_SNO, F_BOM, F_SIZE, F_UNIT, FY1 = 0.055, 0.13, 0.44, 0.54, 0.60
         step("Group (date)",     lambda: (typ(w, DMY, auto_id="2269"), w.type_keys("{ENTER}")))
         step("Output tab",       lambda: click(w, title="Output"))
-        step("paste BOM->cell",  lambda: grid_paste(F_BOM, FY1, job["bomName"]))     # CONFIRMED mechanism
+        step("BOM combo->cell",  lambda: grid_combo(F_BOM, FY1, job["bomName"]))     # CONFIRMED: single-click combo filter
         step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first
         step("right-click Sno",  lambda: grid_click(F_SNO, FY1, button="right"))      # CONFIRMED
         step("All Stages",       lambda: click(w, title="All Stages", control_type="MenuItem"))  # CONFIRMED

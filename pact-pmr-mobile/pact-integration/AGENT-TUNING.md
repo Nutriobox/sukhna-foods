@@ -110,28 +110,59 @@ is fully proven, incl. secondary-packaging expansion.
 Current `pmr_agent.py` `create_job` already encodes steps 1–4, 6 as above; step 5 is
 flagged TUNE in-code.
 
-## 3b. BOM-cell input — the one remaining blocker (2026-11-16)
+## 3b. BOM-cell input — SOLVED: it is an editable autocomplete combo (2026-11-16)
 
-The Output-grid BOM cell is the sole blocker for live `create_job`. Everything around it
-(Group combo, Sno left-click→right-click→All Stages, header auto_ids) is working.
+The Output-grid BOM cell is **an editable autocomplete combo**, not a paste target. The
+operator confirmed the mechanism: **single-click the cell → type (or paste) the BOM name →
+a filtered dropdown opens (BOM Name / BOM Code / BOMID columns) → the matched row commits
+and binds the BOMID.**
 
-**What was tried, all failed to land text in the cell (row highlights yellow, cell stays empty):**
-- `send_keys` typing into the cell (with paren-escaping).
-- `tkinter` clipboard + double-click + `^v` (tkinter clipboard unreliable on the box).
-- `Set-Clipboard` + double-click + `^a^v` + Enter — console reported "pasted", cell empty.
+Why the old attempts failed: they used a **double**-click, which never opened the editable
+combo (the row just highlighted). A **single** click opens it.
 
-Manual paste by the operator **works**. So the cell's edit entry is something the automated
-double-click isn't triggering (likely a lookup/search popup or a combo that opens on click,
-and the paste/Enter dismisses it without committing). **Needs the operator to demonstrate the
-manual mechanism** (click the empty BOM cell → screenshot what opens: inline edit box? search
-popup? dropdown? "…" button? → paste/type the name → screenshot how it's confirmed), then
-replicate that exact interaction instead of a blind double-click.
+`pmr_agent.py` now uses `grid_combo(fx, fy, text)` (replaced `grid_paste`): single-click →
+`^a{BACKSPACE}` → paste the **exact full** BOM name via clipboard (keeps parens) → `{ENTER}`.
+The exact full name is required because near-duplicates exist (e.g. `ALOO SABJI (1 KG)` vs
+`ALOO SABJI - APNI MANDI (1 KG)`); the exact name filters to a unique row. Commit key is
+`{ENTER}` (TUNE: `{DOWN}{ENTER}` if Enter ever fails to bind the BOMID).
 
-**Clipboard: pyperclip is NOT installed on the box.** `pmr_agent.py` now sets the clipboard
-via a stdlib helper `_clip_set(text)` that shells out to PowerShell `Set-Clipboard` (value
-passed through the `PMR_CLIP` env var so quoting never mangles parentheses/spaces;
-`CREATE_NO_WINDOW` so no console flash). Both `paste_literal` (Name field) and `grid_paste`
-(BOM cell) use it. No pyperclip import remains.
+Test `tune_combo.py` ran clean on the box (All Stages menu found + clicked with no error,
+which only works on a selected row with a bound BOM) — **pending the form screenshot** to
+visually confirm the BOM text + loaded stage rows.
+
+**Clipboard: pyperclip is NOT installed on the box.** `pmr_agent.py` sets the clipboard via a
+stdlib helper `_clip_set(text)` that shells out to PowerShell `Set-Clipboard` (value passed
+through the `PMR_CLIP` env var so quoting never mangles parentheses/spaces; `CREATE_NO_WINDOW`
+so no console flash). Both `paste_literal` (Name field) and `grid_combo` (BOM cell) use it.
+No pyperclip import remains.
+
+## 3c. Full operator recipe incl. GROUP creation (2026-11-16)
+
+Each production day is a **Group** named by the production date. **Production date = today + 1
+day** (next-day production). Jobs live under their date's group.
+
+**Create the group (only if the production-date group does not exist yet):**
+1. Click **Group**.
+2. Set the group **name = the production date** (same date selected in the app).
+3. Open the **calendar** and select the **same production date**.
+4. **Save** → group created.
+
+**Create a job (group exists):**
+1. Select/tap the group.
+2. Click **Add**.
+3. Click **Details** → select the **production date**.
+4. **Output** tab → paste the job (BOM) name into the BOM cell, row 1 (the §3b combo).
+5. **S.No 1** → right-click → select the 1st option **"All Stages"**.
+6. **Size** column = batch size (batch count).
+7. **Unit** column = `BOM`.
+8. **Name** = `<BOM name> <space> <date> <space> <batch size>` (the agent types `job["docName"]`
+   verbatim — keep app-generated docName == the PACT Name so `post_pmr` can find it in Pending List).
+9. **Job Size** = batch size.
+10. **Save** → job posted.
+
+Open vs the current agent: `create_job` selects the group by typing the date into combo `2269`;
+it does NOT yet CREATE the group if missing, nor use the explicit Add → Details → production-date
+steps. To wire next: group-exists check → create-group subroutine; Details/production-date step.
 
 **Group combo** also needs a robust selection method: typing `dd-mm-yyyy`+Enter left it empty;
 `{DOWN}{ENTER}` picked the wrong value. Manual dropdown selection of the dated group works.
