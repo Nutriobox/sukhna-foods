@@ -50,8 +50,12 @@ export default function Plan() {
       const res = await api.submit({ productionDate: date, createdBy: operator || "unknown", jobs, pmrs, dedupeKey: dedupeKey(date, rows) });
       setResult({ id: res.id, jobs: res.jobs, pmrs: res.pmrs });
       setRows([]);
-    } catch (e) { setError(String((e as Error).message)); }
-    finally { setBusy(false); }
+      Alert.alert(res.deduped ? "Already queued" : "Queued for PACT ✅", `#${res.id} — ${res.jobs} job(s), ${res.pmrs} PMR(s).${res.deduped ? " (this day was already submitted)" : ""}`);
+    } catch (e) {
+      const msg = String((e as Error).message);
+      setError(msg);
+      Alert.alert("Submit failed", msg);   // make failures impossible to miss
+    } finally { setBusy(false); }
   };
 
   const filtered = boms.filter((b) => b.name.toLowerCase().includes(search.toLowerCase()) || b.bomCode.toLowerCase().includes(search.toLowerCase()));

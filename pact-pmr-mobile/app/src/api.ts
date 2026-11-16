@@ -17,9 +17,21 @@ const PMR_API: string =
   "https://opsdashboard.sukhnafoods.com";
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
-  if (!res.ok) throw new Error(`${res.status}: ${(await res.text().catch(() => "")) || res.statusText}`);
-  return res.json() as Promise<T>;
+  // Timeout so a dropped/blocked request surfaces as a clear error instead of hanging
+  // forever (which on the device looked like "Submit does nothing").
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal, headers: { "Content-Type": "application/json", ...(init?.headers || {}) } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text().catch(() => "")) || res.statusText}`);
+    return (await res.json()) as T;
+  } catch (e) {
+    const err = e as Error;
+    if (err.name === "AbortError") throw new Error(`Timed out reaching ${url} — check the phone's internet.`);
+    throw new Error(`${err.message || "Network error"} — ${url}`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface SubmitResult { ok: boolean; id: number; status: string; jobs: number; pmrs: number; deduped?: boolean }
