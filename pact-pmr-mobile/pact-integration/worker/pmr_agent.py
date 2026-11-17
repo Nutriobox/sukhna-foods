@@ -196,14 +196,17 @@ def live_run(req):
 
     def select_group(w, dmy):
         """Select the operator-created production-date group in the Group combo
-        (auto_id 2269). CONFIRMED on the box 2026-11-17: this is a WPF editable combo
-        whose dropdown ListItems expose NO readable UIA text (Name is the type name,
-        no child Text elements) -- so item-by-text matching is impossible. BUT the
-        combo's Edit child value IS readable, and arrowing through the list updates it
-        to each group's display string. The list is date-sorted. So: focus the edit
-        box, jump to the top, then press DOWN and read the edit value each step until
-        it contains the production date (dd-mm-yyyy); TAB commits by leaving focus.
-        Substring match is suffix-tolerant (e.g. '17-11-2026 AI TESTING.')."""
+        (auto_id 2269). CONFIRMED on the box 2026-11-17: this is a WPF editable lookup
+        combo whose dropdown is a ~200-row Name/Code GRID. Its rows are GDI-drawn and
+        expose NO readable UIA text, and TYPING is rejected (free text -> cleared, does
+        not filter). The ONLY reliable navigation is ARROW keys, and the combo's Edit
+        child value IS readable and updates to each row as you arrow. CRUCIAL: the grid
+        must be OPEN ({F4}) -- with it CLOSED, {DOWN} STALLS at a scroll boundary
+        (~row 60). The list is date-sorted ascending. So: focus, {F4} to open the grid,
+        {UP 60} toward the top, then {DOWN}-walk reading the edit value until it matches
+        the production date (dd-mm-yyyy); {ENTER} commits the highlighted row. Match is
+        '/'-tolerant (some groups show dd/mm/yyyy) and suffix-tolerant."""
+        def norm(v): return (v or "").replace("/", "-")
         combo = w.child_window(auto_id="2269", control_type="ComboBox").wait("visible", timeout=12)
         cr = combo.rectangle()
         def read_val():
@@ -218,22 +221,33 @@ def live_run(req):
                 if v: return v
             except Exception: pass
             return None
-        # focus the editable text area (left side, NOT the dropdown arrow)
+        # focus the editable text area (left side, NOT the arrow), OPEN the grid with {F4}
+        # (so {DOWN} doesn't stall at a scroll boundary), then {UP 60} toward the top and
+        # {DOWN}-walk the sorted ~200-row list. Do NOT use a huge {UP} repeat -- a large
+        # {UP 250} was observed to kill subsequent {DOWN}.
         mouse.click(coords=(cr.left + 30, (cr.top + cr.bottom)//2)); _t.sleep(0.5)
-        send_keys("{UP 30}"); _t.sleep(0.4)                # jump to the top of the list
-        last = object()
-        for _ in range(60):
+        send_keys("{F4}"); _t.sleep(0.8)                   # OPEN the dropdown grid
+        send_keys("{UP 60}"); _t.sleep(0.5)                # move toward the top of the list
+        last = None; same = 0
+        for _ in range(300):
             v = read_val()
-            if v and dmy in v:
-                send_keys("{TAB}"); _t.sleep(0.5)          # commit by leaving focus
+            if v and norm(v).startswith(dmy):
+                send_keys("{ENTER}"); _t.sleep(0.6)        # grid open -> ENTER commits highlighted row
                 got = read_val()
-                if got and dmy in got:
+                if got and norm(got).startswith(dmy):
+                    return got
+                send_keys("{TAB}"); _t.sleep(0.5)          # fallback: commit by leaving focus
+                got = read_val()
+                if got and norm(got).startswith(dmy):
                     return got
                 raise RuntimeError(f"Group commit failed: edit={got!r}, wanted {dmy}")
             if v == last:
-                break                                      # value stopped changing -> end of list
-            last = v
-            send_keys("{DOWN}"); _t.sleep(0.25)
+                same += 1
+                if same >= 8:                              # value stuck -> reached end of list
+                    break
+            else:
+                same = 0; last = v
+            send_keys("{DOWN}"); _t.sleep(0.12)
         raise RuntimeError(f"Group '{dmy}' not in combo -- operator must pre-create the day's group")
 
     def create_job(job):
@@ -260,15 +274,20 @@ def live_run(req):
         # maximized 1366x728 window. Row 1 sits at FY1=0.64 (0.60 lands on the column
         # HEADER when the window is at top=0 -- the earlier flaky bug). win(refresh=True)
         # above guarantees the window is un-minimized and maximized first.
-        F_SNO, F_BOM, F_SIZE, F_UNIT, FY1 = 0.055, 0.13, 0.44, 0.54, 0.64
-        step("Group select",     lambda: select_group(w, DMY))                        # CONFIRMED: edit-child DOWN-scan
+        # Row 1 = Stage 2 (output) at FY1=0.64; Row 2 = Stage 1 (WIP) one row below. The grid
+        # rows are ~0.0175 apart (confirmed: FY1=0.64 -> row1, 0.675 -> row3), so FY2=0.658.
+        F_SNO, F_BOM, F_SIZE, F_UNIT, FY1, FY2 = 0.055, 0.13, 0.44, 0.54, 0.64, 0.658
+        step("Group select",     lambda: select_group(w, DMY))                        # CONFIRMED: F4-open grid DOWN-scan
         step("Output tab",       lambda: click(w, title="Output"))
         step("BOM combo->cell",  lambda: grid_combo(F_BOM, FY1, job["bomName"]))     # CONFIRMED: single-click combo filter
         step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first
         step("right-click Sno",  lambda: grid_click(F_SNO, FY1, button="right"))      # CONFIRMED
         step("All Stages",       lambda: click(w, title="All Stages", control_type="MenuItem"))  # CONFIRMED
-        step("grid Size=batches", lambda: grid_num(F_SIZE, FY1, n))                   # CONFIRMED (auto-computes Stage-1 qty)
-        step("grid Unit=BOM",     lambda: grid_pick(F_UNIT, FY1, "BOM"))              # CONFIRMED: dropdown type-ahead
+        step("r1 Size=batches",  lambda: grid_num(F_SIZE, FY1, n))                    # CONFIRMED: Stage-2 row Size
+        step("r1 Unit=BOM",      lambda: grid_pick(F_UNIT, FY1, "BOM"))              # CONFIRMED: dropdown type-ahead
+        # Operator (2026-11-17): Stage-1 row (row 2) must ALSO get Size=batches and Unit=BOM.
+        step("r2 Size=batches",  lambda: grid_num(F_SIZE, FY2, n))                    # Stage-1 row Size
+        step("r2 Unit=BOM",      lambda: grid_pick(F_UNIT, FY2, "BOM"))              # Stage-1 row Unit
         step("Name (paste)",     lambda: paste_literal(w, job["docName"], auto_id="2267"))
         step("Job Size",         lambda: typ(w, n, auto_id="2323"))
         if NOSAVE:
