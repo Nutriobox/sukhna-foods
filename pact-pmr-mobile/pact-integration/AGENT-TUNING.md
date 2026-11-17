@@ -200,8 +200,33 @@ type-ahead is required.
 Robust Y anchor available if fractions ever drift: the **Output tab** (`title="Output"`,
 Static) bottom ≈ 408 and row 1 ≈ 465, i.e. row1_y ≈ Output.bottom + 57 (position-independent).
 
-Still open: Group select/create (combo robustness, Add→Details→production-date), and the
-whole `post_pmr` side. `create_job` has not been run end-to-end **with Save** yet.
+## 3e. Full create_job DRY RUN + the Group combo problem (2026-11-17)
+
+A full no-save dry run (`PMR_NOSAVE=1`, or the standalone `tune_full.py`) that mirrors
+`create_job` 1:1 confirmed **everything except Group**:
+- **Name** (`2267`) via `paste_literal` → `ALOO SABJI (1 KG) 15-11-2026 4BATCH` ✅
+- **Job Size** (`2323`) via `typ` → 4 ✅
+- Grid row 1: BOM / Stage 2 / Size 4 / Unit BOM / UOM Kg ✅ (plus auto Stage-1 rows)
+
+**Group combo (`auto_id 2269`) is the one unsolved piece.** It is an *editable* custom
+ComboBox whose items are `System.Data.DataRowView` with **no UIA-readable text**
+(`texts()` → 8× 'System.Data.DataRowView', `descendants("ListItem")` → []). Tried:
+- `typ(date)+Enter` → sets invalid partial text, field goes **red** (empty).
+- open dropdown (click arrow at `rect.right-12`) + type-ahead the date → **no match** (None).
+- open + `{DOWN}{ENTER}` → selects the **first** item (`01-05-2026`), i.e. wrong group.
+Because item text isn't readable, neither type-ahead nor index selection lands the right
+group reliably.
+
+**Decision needed / next approaches:**
+1. **Create the group each run** per §3c (Group → name=date → calendar=date → Save). Since
+   production is next-day and each day is a new group, creation may be the natural path and
+   avoids selecting from the unreadable dropdown. Needs the create-group flow tuned.
+2. Coordinate-click the dropdown item (open → screenshot/derive the Nth row's Y → click).
+   Works for a one-off but is position-fragile; viable if groups are pre-created and the
+   target's position is deterministic.
+
+Everything else in `create_job` is confirmed. `create_job` has NOT been run end-to-end
+**with Save**, and the whole `post_pmr` side is still untuned.
 
 ## 4. The PACT step sequence (from the PSR recording — historical; see §3a for the truth)
 

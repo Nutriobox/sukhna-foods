@@ -31,6 +31,9 @@ import os, sys, json, time, datetime, re
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULT_FILE = os.path.join(HERE, "pmr_result.json")
 LIVE = os.environ.get("PMR_LIVE") == "1"
+# Tuning safety: PMR_NOSAVE=1 drives the real PACT flow but STOPS before any Save/Post,
+# so create_job can be exercised end-to-end without creating a voucher. Also skips post_pmr.
+NOSAVE = os.environ.get("PMR_NOSAVE") == "1"
 
 def log(*a): print(datetime.datetime.now().isoformat(timespec="seconds"), "[pmr_agent]", *a, flush=True)
 
@@ -131,8 +134,9 @@ def live_run(req):
 
     _wcache = {}
     def win(refresh=False):
-        f = H("pact_window")
-        if f: return f()
+        # Always use our own restore+maximize-by-handle path (confirmed on the box). A
+        # pact_agent 'pact_window' helper, if any, does NOT guarantee the window is
+        # un-minimized/maximized, which was the root cause of the empty-grid failures.
         if refresh or "w" not in _wcache:
             _wcache["w"] = Desktop(backend="uia").window(handle=_pact_hwnd_restored())
         return _wcache["w"]
@@ -225,6 +229,9 @@ def live_run(req):
         step("grid Unit=BOM",     lambda: grid_pick(F_UNIT, FY1, "BOM"))              # CONFIRMED: dropdown type-ahead
         step("Name (paste)",     lambda: paste_literal(w, job["docName"], auto_id="2267"))
         step("Job Size",         lambda: typ(w, n, auto_id="2323"))
+        if NOSAVE:
+            log("  NOSAVE: form filled, skipping Save (no voucher created)")
+            return None
         step("Save",             lambda: click(w, title_re=r"^Save$|^PSave$|.*Save.*"))
         rd = H("read_doc_no")
         return (rd(w) if rd else job["docName"])
@@ -270,6 +277,10 @@ def live_run(req):
             errors.append(f"job {job['docName']}: {e}")
             jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": None})
 
+    if NOSAVE:
+        log("NOSAVE: skipping all PMR posting")
+        write_result("partial", jobs_out, [], note="NOSAVE dry run (create_job only, no Save)")
+        return
     # PMRs: one Pending-List document per job carries all its batches -> post once, read N numbers.
     by_job = {}
     for p in req["pmrs"]:
