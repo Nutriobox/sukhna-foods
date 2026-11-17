@@ -168,6 +168,41 @@ steps. To wire next: group-exists check → create-group subroutine; Details/pro
 `{DOWN}{ENTER}` picked the wrong value. Manual dropdown selection of the dated group works.
 Open: type-to-filter then pick the matching item, or auto-create the group if missing.
 
+## 3d. Output-grid flow FULLY CONFIRMED on the box (2026-11-17)
+
+**Root cause of all earlier flakiness: the PACT window was often MINIMIZED.** Win32
+`EnumWindows` showed only two PACT windows: a 1x1 `GDI+ Window (PACT.VIEW.exe)` helper and the
+real shell `PACT RevenU ...`, the latter `min=True` (parked at -32000). Coordinate clicks
+silently miss a minimized window → empty grid. `.window(title_re=...)`/`.windows()` also
+resolved inconsistently (sometimes a stale 1024-wide window, sometimes the phantom).
+
+**Fix (now in `pmr_agent.py` `win()`):** find the shell window by Win32 EnumWindows (title has
+`RevenU`, not `GDI+`), `ShowWindow(SW_RESTORE)` then `ShowWindow(SW_MAXIMIZE)`,
+`SetForegroundWindow`, bind pywinauto by handle, cache it. `create_job` calls `win(refresh=True)`.
+Maximized size is a stable **1366×728**, so the grid fractions are now reliable.
+
+**Confirmed grid cells (maximized 1366×728, fractions of the window):**
+| Cell | fx | mechanism |
+|------|----|-----------|
+| Sno (row 1) | 0.055 | left-click to select, right-click → **All Stages** MenuItem |
+| BOM (row 1) | 0.13 | editable combo: single-click → paste exact name → Enter (`grid_combo`) |
+| Size (row 1) | 0.44 | numeric: single-click → clear → type → TAB (`grid_num`) |
+| Unit (row 1) | 0.54 | **dropdown**: click → click to open → type-ahead `BOM` → Enter (`grid_pick`) |
+| **row-1 Y** | **FY1 = 0.64** | 0.60 lands on the column HEADER when window top=0 — that was the flaky bug |
+
+Observed, all correct: BOM commits + binds BOMID; **All Stages creates two rows** (row1 Stage 2
+output, row2 Stage 1 WIP); **Size on the Stage-2 row auto-computes the Stage-1 input qty**
+(e.g. 4 batches → 4173.91 Gms — normal PACT multi-stage math, not a bug); **UOM auto-fills**
+(Kg / Gms); Unit `BOM` selected via type-ahead. The Unit combo's ListItems have **no usable
+UIA titles** (all `PACT.COMMON.ComboBoxItems`, 0-rects) and **paste does not work** on it —
+type-ahead is required.
+
+Robust Y anchor available if fractions ever drift: the **Output tab** (`title="Output"`,
+Static) bottom ≈ 408 and row 1 ≈ 465, i.e. row1_y ≈ Output.bottom + 57 (position-independent).
+
+Still open: Group select/create (combo robustness, Add→Details→production-date), and the
+whole `post_pmr` side. `create_job` has not been run end-to-end **with Save** yet.
+
 ## 4. The PACT step sequence (from the PSR recording — historical; see §3a for the truth)
 
 ### `create_job(job)` — Add Cost Center voucher

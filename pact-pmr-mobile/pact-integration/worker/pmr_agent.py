@@ -100,9 +100,42 @@ def live_run(req):
         _clip_set(text); c.type_keys("^v", set_foreground=True)
 
     # --- tiny pywinauto helpers (every control id below is TUNE: confirm vs your build) ---
-    def win():
+    def _pact_hwnd_restored():
+        """Find the real PACT shell window (NOT the 1x1 'GDI+ Window' helper), RESTORE +
+        MAXIMIZE it, and return its handle. Confirmed root-cause fix: the PACT window is
+        often left MINIMIZED (parked at -32000), and coordinate clicks silently miss a
+        minimized window -> empty grid. Maximizing also normalizes the size to a stable
+        1366x728 so the grid-cell fractions below are consistent across RDP sessions."""
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        EnumProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        hits = []
+        def cb(hwnd, _):
+            n = user32.GetWindowTextLengthW(hwnd)
+            b = ctypes.create_unicode_buffer(n + 1); user32.GetWindowTextW(hwnd, b, n + 1)
+            t = b.value
+            if "RevenU" in t and "GDI+" not in t:
+                hits.append(int(hwnd))
+            return True
+        user32.EnumWindows(EnumProc(cb), 0)
+        if not hits:
+            raise RuntimeError("PACT RevenU shell window not found (is PACT.VIEW.exe running?)")
+        hwnd = hits[0]
+        user32.ShowWindow(hwnd, 9);  time.sleep(0.4)   # SW_RESTORE (un-minimize)
+        user32.ShowWindow(hwnd, 3);  time.sleep(0.5)   # SW_MAXIMIZE
+        try: user32.SetForegroundWindow(hwnd)
+        except Exception: pass
+        time.sleep(0.4)
+        return hwnd
+
+    _wcache = {}
+    def win(refresh=False):
         f = H("pact_window")
-        return f() if f else Desktop(backend="uia").window(title_re=".*PACT RevenU.*")
+        if f: return f()
+        if refresh or "w" not in _wcache:
+            _wcache["w"] = Desktop(backend="uia").window(handle=_pact_hwnd_restored())
+        return _wcache["w"]
     def click(w, **kw):   w.child_window(**kw).wait("visible enabled", timeout=12).click_input()
     def dbl(w, **kw):     w.child_window(**kw).wait("visible", timeout=12).double_click_input()
     def typ(w, text, **kw):
@@ -137,9 +170,25 @@ def live_run(req):
         send_keys("^a{BACKSPACE}"); _t.sleep(0.1)         # clear any pre-fill
         send_keys("^v"); _t.sleep(0.8)                    # paste exact name -> filters dropdown to unique match
         send_keys("{ENTER}"); _t.sleep(0.6)               # commit the matched BOM (TUNE: {DOWN}{ENTER} if Enter won't bind)
-    def grid_set(fx, fy, text):
-        x, y = _xy(fx, fy); mouse.double_click(coords=(x, y)); _t.sleep(0.25)
-        send_keys("^a"); send_keys(str(text), with_spaces=True); _t.sleep(0.2); send_keys("{ENTER}"); _t.sleep(0.4)
+    def grid_num(fx, fy, val):
+        """Plain numeric grid cell (Size): single-click, clear, type, TAB to commit.
+        Confirmed for the Size column -- setting Size on the Stage-2 row makes PACT
+        auto-compute the Stage-1 input quantity (normal multi-stage behavior)."""
+        x, y = _xy(fx, fy)
+        mouse.click(coords=(x, y)); _t.sleep(0.35)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+        send_keys(str(val)); _t.sleep(0.2)
+        send_keys("{TAB}"); _t.sleep(0.4)
+    def grid_pick(fx, fy, text):
+        """Dropdown grid cell (Unit): click to focus, click again to OPEN the dropdown,
+        then type-ahead the option text and Enter to commit. Confirmed for Unit='BOM'
+        (the dropdown ListItems have no usable UIA titles, so type-ahead is the way;
+        paste does NOT work on this combo)."""
+        x, y = _xy(fx, fy)
+        mouse.click(coords=(x, y)); _t.sleep(0.4)         # focus the cell
+        mouse.click(coords=(x, y)); _t.sleep(0.5)         # open the dropdown
+        send_keys(str(text)); _t.sleep(0.3)               # type-ahead to the option
+        send_keys("{ENTER}"); _t.sleep(0.4)               # commit
 
     def create_job(job):
         """Authoritative flow (confirmed with the operator + PSR recording) on the
@@ -159,18 +208,21 @@ def live_run(req):
           7. Job Size (2323) = batch count.
           8. Save.
         """
-        log("create_job:", job["docName"]); w = win()
+        log("create_job:", job["docName"]); w = win(refresh=True)
         n = int(job.get("batches") or 1)
-        # grid-cell fractions (TUNE if the window size/layout changes) -- row 1 at FY1
-        F_SNO, F_BOM, F_SIZE, F_UNIT, FY1 = 0.055, 0.13, 0.44, 0.54, 0.60
+        # grid-cell fractions, CONFIRMED on the box 2026-11-17 against the restored+
+        # maximized 1366x728 window. Row 1 sits at FY1=0.64 (0.60 lands on the column
+        # HEADER when the window is at top=0 -- the earlier flaky bug). win(refresh=True)
+        # above guarantees the window is un-minimized and maximized first.
+        F_SNO, F_BOM, F_SIZE, F_UNIT, FY1 = 0.055, 0.13, 0.44, 0.54, 0.64
         step("Group (date)",     lambda: (typ(w, DMY, auto_id="2269"), w.type_keys("{ENTER}")))
         step("Output tab",       lambda: click(w, title="Output"))
         step("BOM combo->cell",  lambda: grid_combo(F_BOM, FY1, job["bomName"]))     # CONFIRMED: single-click combo filter
         step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first
         step("right-click Sno",  lambda: grid_click(F_SNO, FY1, button="right"))      # CONFIRMED
         step("All Stages",       lambda: click(w, title="All Stages", control_type="MenuItem"))  # CONFIRMED
-        step("grid Size=batches", lambda: grid_set(F_SIZE, FY1, n))                   # TUNE: confirm cell coords
-        step("grid Unit=BOM",     lambda: grid_set(F_UNIT, FY1, "BOM"))              # TUNE: confirm cell coords
+        step("grid Size=batches", lambda: grid_num(F_SIZE, FY1, n))                   # CONFIRMED (auto-computes Stage-1 qty)
+        step("grid Unit=BOM",     lambda: grid_pick(F_UNIT, FY1, "BOM"))              # CONFIRMED: dropdown type-ahead
         step("Name (paste)",     lambda: paste_literal(w, job["docName"], auto_id="2267"))
         step("Job Size",         lambda: typ(w, n, auto_id="2323"))
         step("Save",             lambda: click(w, title_re=r"^Save$|^PSave$|.*Save.*"))
