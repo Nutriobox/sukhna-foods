@@ -69,7 +69,7 @@ def live_run(req):
 
     # --- CONTROL IDS ---
     # Confirmed on the Add Jobs form (inspect4.py): these are LOCKED.
-    #   Group (production-date combo):  auto_id '2269'   (type "dd-mm-yyyy" -> filters to the day's group)
+    #   Group (production-date combo):  auto_id '2269'   (select via select_group(): edit-child DOWN-scan)
     #   Name (product edit):            auto_id '2267'   (set via clipboard paste to keep parens)
     #   BatchSeqNo (combo):             auto_id '2275'
     #   Job Size (edit):                auto_id '2323'
@@ -194,6 +194,48 @@ def live_run(req):
         send_keys(str(text)); _t.sleep(0.3)               # type-ahead to the option
         send_keys("{ENTER}"); _t.sleep(0.4)               # commit
 
+    def select_group(w, dmy):
+        """Select the operator-created production-date group in the Group combo
+        (auto_id 2269). CONFIRMED on the box 2026-11-17: this is a WPF editable combo
+        whose dropdown ListItems expose NO readable UIA text (Name is the type name,
+        no child Text elements) -- so item-by-text matching is impossible. BUT the
+        combo's Edit child value IS readable, and arrowing through the list updates it
+        to each group's display string. The list is date-sorted. So: focus the edit
+        box, jump to the top, then press DOWN and read the edit value each step until
+        it contains the production date (dd-mm-yyyy); TAB commits by leaving focus.
+        Substring match is suffix-tolerant (e.g. '17-11-2026 AI TESTING.')."""
+        combo = w.child_window(auto_id="2269", control_type="ComboBox").wait("visible", timeout=12)
+        cr = combo.rectangle()
+        def read_val():
+            try:
+                ed = combo.children(control_type="Edit")
+                if ed:
+                    v = ed[0].window_text()
+                    if v: return v
+            except Exception: pass
+            try:
+                v = combo.selected_text()
+                if v: return v
+            except Exception: pass
+            return None
+        # focus the editable text area (left side, NOT the dropdown arrow)
+        mouse.click(coords=(cr.left + 30, (cr.top + cr.bottom)//2)); _t.sleep(0.5)
+        send_keys("{UP 30}"); _t.sleep(0.4)                # jump to the top of the list
+        last = object()
+        for _ in range(60):
+            v = read_val()
+            if v and dmy in v:
+                send_keys("{TAB}"); _t.sleep(0.5)          # commit by leaving focus
+                got = read_val()
+                if got and dmy in got:
+                    return got
+                raise RuntimeError(f"Group commit failed: edit={got!r}, wanted {dmy}")
+            if v == last:
+                break                                      # value stopped changing -> end of list
+            last = v
+            send_keys("{DOWN}"); _t.sleep(0.25)
+        raise RuntimeError(f"Group '{dmy}' not in combo -- operator must pre-create the day's group")
+
     def create_job(job):
         """Authoritative flow (confirmed with the operator + PSR recording) on the
         PRODUCTION > Jobs > Add Jobs form. The Output grid is custom-drawn and NOT
@@ -201,7 +243,7 @@ def live_run(req):
         header fields use the locked auto_ids. Assumes a FRESH Add Jobs form is open
         (navigation Production ribbon -> Jobs -> Add is still TUNE / caller's job).
 
-          1. Group combo (2269) = production-date group (type dd-mm-yyyy + Enter).
+          1. Group combo (2269) = production-date group (select_group: edit-child DOWN-scan).
           2. Output tab.
           3. BOM cell (row 1) is an editable combo: single-click, type/paste the exact
              BOM name to filter, Enter to commit the matched BOM.
@@ -219,7 +261,7 @@ def live_run(req):
         # HEADER when the window is at top=0 -- the earlier flaky bug). win(refresh=True)
         # above guarantees the window is un-minimized and maximized first.
         F_SNO, F_BOM, F_SIZE, F_UNIT, FY1 = 0.055, 0.13, 0.44, 0.54, 0.64
-        step("Group (date)",     lambda: (typ(w, DMY, auto_id="2269"), w.type_keys("{ENTER}")))
+        step("Group select",     lambda: select_group(w, DMY))                        # CONFIRMED: edit-child DOWN-scan
         step("Output tab",       lambda: click(w, title="Output"))
         step("BOM combo->cell",  lambda: grid_combo(F_BOM, FY1, job["bomName"]))     # CONFIRMED: single-click combo filter
         step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first

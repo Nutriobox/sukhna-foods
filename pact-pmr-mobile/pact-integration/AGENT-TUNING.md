@@ -228,6 +228,35 @@ group reliably.
 Everything else in `create_job` is confirmed. `create_job` has NOT been run end-to-end
 **with Save**, and the whole `post_pmr` side is still untuned.
 
+### 3f. Group combo — SOLVED (edit-child DOWN-scan), confirmed on the box 2026-11-17
+
+The Group combo (`auto_id 2269`) is a **WPF editable combo**: `combo.handle` is `None`
+(so **no** Win32 `CB_*` messages), and when opened its dropdown rows are `ListItem`s of
+class `PACT.COMMON.ComboBoxItems` whose **label text is custom-GDI-drawn and invisible to
+UIA** — `window_text()` returns the type name, `element_info.name` the type name, and the
+items have **no child Text elements** (`child_texts=[]`). So item-by-text matching and
+`SelectionItem.select()` are both impossible, and keyboard type-ahead collides on date
+prefixes.
+
+**What works:** the combo's **Edit child** (`combo.children(control_type="Edit")[0]`) IS
+readable, and arrowing through the list updates it to each group's display string. The
+dropdown list is **date-sorted ascending**. So `select_group(w, dmy)` does:
+1. click the editable text area (left side, `rect.left+30`, NOT the arrow) to focus;
+2. `{UP 30}` to jump to the top of the list;
+3. press `{DOWN}` and read the Edit value after each step;
+4. stop when the value **contains** the production date (`dd-mm-yyyy`) — substring match is
+   suffix-tolerant (e.g. `17-11-2026 AI TESTING.`);
+5. `{TAB}` to commit by leaving focus; re-read the Edit value to verify.
+
+Proven run (`TARGET=17-11-2026`): scanned `15-07-2026 … 17-11-2026`, matched at pos 20,
+`after TAB value: '17-11-2026'` → **committed**. Wired into `pmr_agent.py` as the
+`select_group()` helper, replacing the old flaky `typ(DMY, auto_id="2269")+Enter` step.
+**Contract:** the operator pre-creates the day's group named so its display string contains
+the production date in `dd-mm-yyyy`.
+
+**This was the sole remaining `create_job` blocker.** Still to do: run `create_job`
+end-to-end **with Save** (one supervised voucher), then tune the whole `post_pmr` side.
+
 ## 4. The PACT step sequence (from the PSR recording — historical; see §3a for the truth)
 
 ### `create_job(job)` — Add Cost Center voucher
