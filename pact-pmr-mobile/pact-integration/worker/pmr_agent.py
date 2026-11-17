@@ -193,6 +193,15 @@ def live_run(req):
         mouse.click(coords=(x, y)); _t.sleep(0.5)         # open the dropdown
         send_keys(str(text)); _t.sleep(0.3)               # type-ahead to the option
         send_keys("{ENTER}"); _t.sleep(0.4)               # commit
+    def set_date(fx, fy, val):
+        """General-tab date field (Production Date / End Date): single-click the input,
+        clear, type dd/mm/yyyy, TAB. CONFIRMED on the box 2026-11-17: Production Date is at
+        window fraction (0.117, 0.673); typing '18/11/2026' set it cleanly."""
+        x, y = _xy(fx, fy)
+        mouse.click(coords=(x, y)); _t.sleep(0.4)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.15)
+        send_keys(str(val), with_spaces=True); _t.sleep(0.25)
+        send_keys("{TAB}"); _t.sleep(0.4)
 
     def select_group(w, dmy):
         """Select the operator-created production-date group in the Group combo
@@ -250,6 +259,31 @@ def live_run(req):
             send_keys("{DOWN}"); _t.sleep(0.12)
         raise RuntimeError(f"Group '{dmy}' not in combo -- operator must pre-create the day's group")
 
+    def save_form(w):
+        """Click the Add Jobs TOP-toolbar Save. CONFIRMED on the box 2026-11-17: the toolbar
+        Save/Print/Preview/Report are Static text LABELS at the top (the 'Save' label at
+        rect ~(959,173,979,185)); the clickable floppy ICON sits just ABOVE its label. There
+        are several 'Save' labels on-screen (a sub-panel Save at y~435 is NOT the toolbar one
+        -- clicking it just adds a grid row), so pick the TOPMOST on-screen 'Save' (smallest
+        top) = the toolbar, and click the icon a few px above the label. NOTE: the earlier
+        auto_id='Save' Button at y405/435 is the WRONG one and does not save the job."""
+        wr = w.rectangle()
+        saves = []
+        for d in w.descendants():
+            try: nm = d.element_info.name or ""
+            except Exception: nm = ""
+            if nm != "Save": continue
+            try: rc = d.rectangle()
+            except Exception: continue
+            if wr.left <= rc.left <= wr.right and wr.top <= rc.top <= wr.bottom:
+                saves.append(rc)
+        if not saves:
+            raise RuntimeError("no on-screen Save label found")
+        top = min(saves, key=lambda rc: rc.top)        # toolbar Save is the topmost on-screen one
+        cx = (top.left + top.right)//2
+        cy = top.top - 10                               # the floppy icon is above its text label
+        mouse.click(coords=(cx, cy)); _t.sleep(1.5)
+
     def create_job(job):
         """Authoritative flow (confirmed with the operator + PSR recording) on the
         PRODUCTION > Jobs > Add Jobs form. The Output grid is custom-drawn and NOT
@@ -277,7 +311,15 @@ def live_run(req):
         # Row 1 = Stage 2 (output) at FY1=0.64; Row 2 = Stage 1 (WIP) one row below. The grid
         # rows are ~0.0175 apart (confirmed: FY1=0.64 -> row1, 0.675 -> row3), so FY2=0.658.
         F_SNO, F_BOM, F_SIZE, F_UNIT, FY1, FY2 = 0.055, 0.13, 0.44, 0.54, 0.64, 0.658
+        # General-tab date fields (CONFIRMED 2026-11-17): Production Date (0.117, 0.673),
+        # End Date one column right (0.316, 0.673). dd/mm/yyyy. Production Date is REQUIRED;
+        # the form does NOT default it correctly for next-day production, so set it here.
+        DMY_SLASH = f"{date[8:10]}/{date[5:7]}/{date[0:4]}"   # "17/11/2026"
+        F_PRODDATE, F_ENDDATE, FDATEY = 0.117, 0.316, 0.673
         step("Group select",     lambda: select_group(w, DMY))                        # CONFIRMED: F4-open grid DOWN-scan
+        step("General tab",      lambda: click(w, title="General"))
+        step("Production Date",  lambda: set_date(F_PRODDATE, FDATEY, DMY_SLASH))     # CONFIRMED coord
+        step("End Date",         lambda: set_date(F_ENDDATE, FDATEY, DMY_SLASH))      # mirror the production date
         step("Output tab",       lambda: click(w, title="Output"))
         step("BOM combo->cell",  lambda: grid_combo(F_BOM, FY1, job["bomName"]))     # CONFIRMED: single-click combo filter
         step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first
@@ -293,9 +335,16 @@ def live_run(req):
         if NOSAVE:
             log("  NOSAVE: form filled, skipping Save (no voucher created)")
             return None
-        step("Save",             lambda: click(w, title_re=r"^Save$|^PSave$|.*Save.*"))
+        # Add Jobs toolbar Save button (CONFIRMED on the box 2026-11-17): a labelled button
+        # auto_id='Save', name='Save'. Inactive tabs' Save buttons are off-screen, so the
+        # visible-filter picks the active Add Jobs form's one.
+        step("Save",             lambda: save_form(w))                                 # topmost toolbar Save label
         rd = H("read_doc_no")
-        return (rd(w) if rd else job["docName"])
+        val = None
+        if rd:
+            try: val = rd(w)
+            except Exception as e: log("  read_doc_no failed:", e)
+        return val or job["docName"]                                                   # fallback so a save isn't mis-flagged
 
     def post_pmr_doc(job, batches):
         """Post ONE Pending-List document that carries all batches of a job -> N PMR vouchers.

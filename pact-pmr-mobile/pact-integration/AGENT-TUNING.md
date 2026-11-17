@@ -266,8 +266,29 @@ matched at **row 73** `17-11-2026`, `after ENTER: 17-11-2026` → **committed** 
 **Contract:** the operator pre-creates the day's group named so its display string starts
 with the production date in `dd-mm-yyyy`.
 
-**This was the sole remaining `create_job` blocker.** Still to do: run `create_job`
-end-to-end **with Save** (one supervised voucher), then tune the whole `post_pmr` side.
+### 3g. create_job PROVEN end-to-end WITH Save — real voucher created 2026-11-17
+
+Two more pieces closed the loop:
+- **General-tab Production Date (REQUIRED).** The form does NOT default it for next-day
+  production, and an empty Production Date silently blocks Save. `create_job` now, right
+  after Group select, clicks the inner **General** tab and sets **Production Date** at window
+  fraction **(0.117, 0.673)** and **End Date** at **(0.316, 0.673)** via `set_date()` —
+  single-click, clear, type `dd/mm/yyyy`, TAB. Confirmed: typing `18/11/2026` set the field.
+- **Toolbar Save.** The real Save is the TOP toolbar floppy — a Static **`Save`** label at
+  ~y173 (icon just above it). There are several `Save` labels (and a decoy `auto_id='Save'`
+  Button at y405 that only adds a grid row); `save_form()` picks the **topmost on-screen**
+  `Save` label and clicks the icon above it. `is_visible()` is False on these (WinForms
+  quirk), so the click is by coordinate, not a `wait('visible')`.
+
+Full confirmed run (`PMR_LIVE=1`, no NOSAVE, fresh form): every step logged `ok`
+(Group select → General tab → Production Date → End Date → Output → BOM → All Stages →
+r1/r2 Size+Unit → Name → Job Size → **Save**), PACT showed **"Saved as 'A003166'"**, and
+`pmr_result.json` was `status:"ok"`. `read_doc_no` returned empty, so `jobNo` currently
+falls back to `docName` — a follow-up could parse the "Saved as '<code>'" banner to capture
+the real voucher code (e.g. A003166).
+
+**create_job is DONE.** Remaining: tune the whole `post_pmr` side (Pending List → Stage 1/2
+Select All → per-batch Gms → Post → read PMR numbers).
 
 ## 4. The PACT step sequence (from the PSR recording — historical; see §3a for the truth)
 
