@@ -18,7 +18,7 @@ export default function ProductsPage() {
     <>
       <Navbar solid heroHeader />
       <main id="main" style={{ paddingTop: fl(290, 104) }}>
-        <h1 className="shell text-center font-black text-[clamp(2.6rem,8vw,7.2rem)] uppercase leading-[0.76] tracking-[-0.01em] text-ink">
+        <h1 className="shell text-center font-black uppercase leading-[0.76] tracking-[-0.01em] text-ink" style={{ fontSize: fl(115, 42) }}>
           Explore
           <br />
           What&apos;s{" "}

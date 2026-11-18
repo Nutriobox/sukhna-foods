@@ -53,10 +53,10 @@ function RecipeChip({ name, veg }: { name: string; veg: boolean }) {
   return (
     <li
       className={`inline-flex items-center rounded-full font-bold text-white leading-none ${veg ? "bg-veg" : "bg-orange"}`}
-      style={{ paddingInline: fl(26, 14), height: fl(56, 36), fontSize: fl(22, 13), gap: fl(10, 6) }}
+      style={{ paddingInline: fl(16, 11), height: fl(34, 26), fontSize: fl(15, 11), gap: fl(7, 5) }}
     >
       {!veg && (
-        <span aria-hidden style={{ fontSize: fl(16, 10), lineHeight: 1 }}>▲</span>
+        <span aria-hidden style={{ fontSize: fl(11, 8), lineHeight: 1 }}>▲</span>
       )}
       <span>
         <span className="sr-only">{veg ? "Vegetarian: " : "Non-vegetarian: "}</span>
@@ -72,8 +72,8 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
   return (
     <article
       id={cat.slug}
-      className={`grid scroll-mt-28 bg-white lg:grid-cols-2 ${flip ? "lg:[&>*:first-child]:order-2" : ""}`}
-      style={{ minHeight: fl(640, 320) }}
+      className={`grid scroll-mt-28 bg-white ${flip ? "lg:grid-cols-[1fr_0.874fr] lg:[&>*:first-child]:order-2" : "lg:grid-cols-[0.874fr_1fr]"}`}
+      style={{ minHeight: fl(537, 300), columnGap: fl(107, 24) }}
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-cream-100 lg:aspect-auto">
         {cat.video ? (
@@ -83,32 +83,32 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
             src={cat.photo}
             alt={cat.photoAlt}
             fill
-            sizes="(min-width: 1024px) 50vw, 100vw"
+            sizes="(min-width: 1024px) 44vw, 100vw"
             className="object-cover"
           />
         )}
       </div>
 
-      <div className="flex flex-col justify-center" style={{ padding: fl(70, 28), gap: fl(28, 14) }}>
-        <div className="flex flex-wrap items-baseline" style={{ gap: fl(26, 10) }}>
-          <h3 className="flex items-baseline font-medium tracking-tight text-ink" style={{ fontSize: fl(56, 28), gap: fl(20, 10) }}>
+      <div className="flex flex-col justify-center" style={{ paddingBlock: fl(40, 24), gap: fl(20, 12) }}>
+        <div className="flex flex-wrap items-baseline" style={{ gap: fl(20, 10) }}>
+          <h3 className="flex items-baseline font-medium tracking-tight text-ink" style={{ fontSize: fl(40, 24), gap: fl(14, 8) }}>
             <span className="font-semibold">{cat.n}</span>
             <span>{cat.name}</span>
           </h3>
-          <p className="font-semibold uppercase tracking-[0.14em] text-ink-mute" style={{ fontSize: fl(18, 11) }}>
+          <p className="font-semibold uppercase tracking-[0.14em] text-ink-mute" style={{ fontSize: fl(14, 10) }}>
             {[cat.veg && "Veg", cat.nonVeg && "Non-Veg"].filter(Boolean).join(".  ")}{cat.veg && cat.nonVeg ? "." : ""}
           </p>
         </div>
 
-        <p className="max-w-[36rem] text-ink-soft" style={{ fontSize: fl(22, 14), lineHeight: 1.55 }}>
+        <p className="text-ink-soft" style={{ fontSize: fl(17, 13), lineHeight: 1.5, maxWidth: fl(660, 520) }}>
           {cat.body}
         </p>
 
         <div>
-          <p className="font-bold uppercase tracking-[0.08em] text-ink" style={{ fontSize: fl(18, 11) }}>
+          <p className="font-bold uppercase tracking-[0.08em] text-ink" style={{ fontSize: fl(14, 10) }}>
             Signature Recipes <span className="font-normal">—</span> A Taste of the Range
           </p>
-          <ul className="mt-4 flex flex-wrap" style={{ gap: fl(14, 8) }}>
+          <ul className="flex flex-wrap" style={{ gap: fl(10, 6), marginTop: fl(12, 8) }}>
             {recipes.map((r) => (
               <RecipeChip key={r.name} name={r.name} veg={r.veg} />
             ))}
@@ -118,10 +118,10 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
         <Link
           href={`/contact?topic=custom&range=${cat.slug}`}
           className="font-semibold text-orange hover:text-orange-700"
-          style={{ fontSize: fl(22, 14) }}
+          style={{ fontSize: fl(16, 12) }}
         >
           Customise your recipe.
-          <span className="mt-1 block font-normal text-ink-mute" style={{ fontSize: fl(16, 11) }}>
+          <span className="mt-1 block font-normal text-ink-mute" style={{ fontSize: fl(12, 10) }}>
             (non-veg,&nbsp; veg)
           </span>
         </Link>
@@ -172,7 +172,7 @@ export function RangeExplorer() {
         <div className="shell">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <h2 className="font-bold tracking-tight text-ink" style={{ fontSize: fl(60, 28), lineHeight: 1.05 }}>
+              <h2 className="font-bold tracking-tight text-ink" style={{ fontSize: fl(52, 26), lineHeight: 1.05 }}>
                 Where Great Food Is Made
               </h2>
               <p className="mt-4 text-ink-soft" style={{ fontSize: fl(22, 14), lineHeight: 1.5, maxWidth: fl(760, 520) }}>
@@ -223,7 +223,7 @@ export function RangeExplorer() {
             </form>
           </div>
 
-          <div style={{ marginTop: fl(80, 40), display: "grid", gap: fl(40, 20) }} aria-live="polite">
+          <div style={{ marginTop: fl(80, 40), display: "grid", gap: fl(76, 24) }} aria-live="polite">
             {visible.length === 0 ? (
               <p className="rounded-2xl bg-cream-100 px-6 py-10 text-center text-ink-soft">
                 Nothing in the range matches &ldquo;{query}&rdquo;. Try a dish name like momos
