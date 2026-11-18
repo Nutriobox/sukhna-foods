@@ -4,6 +4,7 @@ import { RangeExplorer } from "@/components/RangeExplorer";
 import { CustomKitchen } from "@/components/CustomKitchen";
 import { FactoryCTA } from "@/components/FactoryCTA";
 import { Footer } from "@/components/Footer";
+import { fl } from "@/lib/fluid";
 
 export const metadata: Metadata = {
   title: "Products — Sukhna Foods",
@@ -15,9 +16,9 @@ export const metadata: Metadata = {
 export default function ProductsPage() {
   return (
     <>
-      <Navbar solid />
-      <main id="main" className="pt-24 sm:pt-28">
-        <h1 className="shell text-center font-black text-[clamp(2.6rem,8vw,7.2rem)] uppercase leading-[0.9] tracking-[-0.01em] text-ink">
+      <Navbar solid heroHeader />
+      <main id="main" style={{ paddingTop: fl(290, 104) }}>
+        <h1 className="shell text-center font-black text-[clamp(2.6rem,8vw,7.2rem)] uppercase leading-[0.76] tracking-[-0.01em] text-ink">
           Explore
           <br />
           What&apos;s{" "}

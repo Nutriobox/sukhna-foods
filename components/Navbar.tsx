@@ -10,7 +10,7 @@ import { fl } from "@/lib/fluid";
 // From the frame: logo ~100px tall at x=120, links (26px) right-aligned
 // beside the 190×60 "Retail" pill. Transparent over the hero, cream once
 // scrolled or on light pages (`solid`).
-export function Navbar({ solid = false }: { solid?: boolean }) {
+export function Navbar({ solid = false, heroHeader = false }: { solid?: boolean; heroHeader?: boolean }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
@@ -36,6 +36,10 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
 
   const showSolid = scrolled || solid || open;
   const light = !showSolid;
+  // Full reference-size header: big logo + generous padding at the top of hero
+  // pages (homepage over the hero, and the Products page). Shrinks on scroll.
+  // Other light/interior pages keep the compact header.
+  const big = !scrolled && (heroHeader || !showSolid);
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   const linkCls = (href: string) =>
@@ -58,7 +62,7 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
       >
         <div
           className="flex items-center justify-between"
-          style={{ padding: `${showSolid ? fl(18, 10) : fl(58, 16)} ${fl(120, 24)}`, transition: "padding 400ms cubic-bezier(0.16,1,0.3,1)" }}
+          style={{ padding: `${big ? fl(58, 16) : fl(18, 10)} ${fl(120, 24)}`, transition: "padding 400ms cubic-bezier(0.16,1,0.3,1)" }}
         >
           <Link href="/" className="flex items-center" aria-label="Sukhna Foods home">
             <Image
@@ -67,7 +71,7 @@ export function Navbar({ solid = false }: { solid?: boolean }) {
               width={2717}
               height={1376}
               className="w-auto"
-              style={{ height: showSolid ? fl(56, 34) : fl(96, 36), transition: "height 400ms cubic-bezier(0.16,1,0.3,1)" }}
+              style={{ height: big ? fl(104, 36) : fl(56, 34), transition: "height 400ms cubic-bezier(0.16,1,0.3,1)" }}
               priority
             />
           </Link>

@@ -152,15 +152,15 @@ export function RangeExplorer() {
   return (
     <>
       {/* Circular category selector */}
-      <nav aria-label="Categories" className="relative" style={{ marginTop: fl(40, 24) }}>
-        <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(14, 10), paddingInline: fl(60, 16) }}>
+      <nav aria-label="Categories" className="relative" style={{ marginTop: fl(140, 24) }}>
+        <ul className="no-scrollbar mx-auto flex max-w-[1920px] snap-x overflow-x-auto pb-2 lg:justify-center" style={{ gap: fl(30, 12), paddingInline: fl(60, 16) }}>
           {RANGE.map((cat) => (
             <li key={cat.slug} className="snap-start shrink-0">
-              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(210, 108), gap: fl(18, 10) }}>
-                <span className="relative grid place-items-center transition-transform duration-300 ease-smooth group-hover:-translate-y-1" style={{ width: fl(170, 100), height: fl(170, 100) }}>
-                  <Image src={cat.thumb} alt="" width={360} height={360} className="food-shadow h-full w-full object-contain" sizes="170px" />
+              <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(120, 84), gap: fl(14, 8) }}>
+                <span className="relative grid place-items-center transition-transform duration-300 ease-smooth group-hover:-translate-y-1" style={{ width: fl(120, 84), height: fl(132, 92) }}>
+                  <Image src={cat.thumb} alt="" width={360} height={360} className="food-shadow h-full w-full object-contain" sizes="120px" />
                 </span>
-                <span className="font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(20, 12) }}>{cat.label}</span>
+                <span className="whitespace-nowrap font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(19, 12) }}>{cat.label}</span>
               </a>
             </li>
           ))}
