@@ -34,5 +34,5 @@ export function buildVouchers(productionDate: string, rows: JobRow[], byCode: Re
 }
 
 export function dedupeKey(productionDate: string, rows: JobRow[]) {
-  return `${productionDate}#${rows.map((r) => `${r.bomCode}:${r.batches}`).sort().join("|")}`;
+  return `${productionDate}#${rows.map((r) => `${r.bomCode}:${r.batches}${r.secondaryPackaging ? ":S" : ""}`).sort().join("|")}`;
 }

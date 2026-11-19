@@ -63,7 +63,8 @@ export function expandSecondaryRows(rows: JobRow[], bomsByCode: Record<string, B
   for (const row of rows) {
     out.push(row);
     const bom = bomsByCode[row.bomCode];
-    if (!bom || !bom.hasSecondaryPackaging || !bom.secondaryBomCode) continue;
+    // Only when the operator switched Sec Pack to Yes on this row (default No).
+    if (!row.secondaryPackaging || !bom || !bom.hasSecondaryPackaging || !bom.secondaryBomCode) continue;
     if (present.has(bom.secondaryBomCode)) continue;
     const sec = bomsByCode[bom.secondaryBomCode];
     if (!sec) continue;
@@ -129,7 +130,7 @@ export function rowFromBom(bom: Bom): JobRow {
     stage2DefUom: bom.stage2Out?.defUom,
     bomSizeType: bom.sizeType,
     batches: 1,
-    secondaryPackaging: bom.hasSecondaryPackaging,
+    secondaryPackaging: false,                                      // Sec Pack defaults to No; tap to switch to Yes
     secondaryBomCode: bom.secondaryBomCode,
   };
 }
