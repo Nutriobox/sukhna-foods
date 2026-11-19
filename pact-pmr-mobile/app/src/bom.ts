@@ -11,7 +11,11 @@ function findCol(header: unknown[], ...pats: RegExp[]) {
   return -1;
 }
 
-interface Raw extends Bom { active: boolean; _out: string[] }
+interface Raw extends Bom { active: boolean; _out: string[]; _labelQty: number; _labelUom: string }
+
+const MASS = /^(kg|kgs|g|gm|gms|grm|gram|grams)$/i, VOL = /^(l|ltr|litre|liter|ml)$/i;
+// Default (display) unit for a WIP / L1 weight or volume: Kg / L. Count units stay as they are.
+const wipDefault = (u: string): UOM => (MASS.test(u) ? "KG" : VOL.test(u) ? "L" : u) as UOM;
 
 export function transformBomIdeal(rows: unknown[][]): Bom[] {
   const hi = rows.findIndex((r) => Array.isArray(r) && r.some((c) => norm(c) === "section") && r.some((c) => norm(c) === "stage"));
@@ -51,7 +55,8 @@ export function transformBomIdeal(rows: unknown[][]): Bom[] {
       cur = { bomCode: clean(get(r, col.bomcode)) || k, name, category: "", uom, sizeType: m ? m[2] : "",
               batchSize: m ? num(m[1]) : 0, batchUom: uom, stage1: [], stage2: [],
               hasSecondaryPackaging: false, secondaryBomCode: undefined,
-              active: clean(get(r, col.status)).toLowerCase() !== "inactive", _out: [] };
+              active: clean(get(r, col.status)).toLowerCase() !== "inactive", _out: [],
+              _labelQty: m ? num(m[1]) : 0, _labelUom: m ? m[2] : "" };
       byKey[k] = cur; boms.push(cur);
     }
     const stage = clean(get(r, col.stage));
@@ -63,7 +68,22 @@ export function transformBomIdeal(rows: unknown[][]): Bom[] {
       cur._out.push(clean(get(r, col.code)));
       const op = num(get(r, col.op));
       if (op && !cur.batchSize) { cur.batchSize = op; cur.batchUom = unit; cur.uom = unit; cur.sizeType = unit; }
+      if (op) { const out = { qty: op, uom: unit }; if (/2/.test(stage)) cur.stage2Out = out; else cur.stage1Out = out; }
     }
+  }
+
+  // Feed OUTPUT qty/unit are the item's L1 unit — keep them. Default (display) unit: the BOM
+  // label's "Units:" for the final stage, Kg/L for a Stage-1 WIP. One feed quirk: a pack BOM's
+  // carton output can read "1 Gms" while the label says "Qty: 1 Units: Carton" — when the final
+  // qty equals the label qty but the units disagree in kind, the label unit is the real one.
+  for (const b of boms) {
+    const fin = b.stage2Out || b.stage1Out;
+    if (fin) {
+      const lab = b._labelUom;
+      if (lab && fin.qty === b._labelQty && (MASS.test(fin.uom) || VOL.test(fin.uom)) && !MASS.test(lab) && !VOL.test(lab)) fin.uom = lab as UOM;
+      fin.defUom = (lab || wipDefault(fin.uom)) as UOM;
+    }
+    if (b.stage2Out && b.stage1Out) b.stage1Out.defUom = wipDefault(b.stage1Out.uom);
   }
 
   // secondary-packaging linkage: a pack-only BOM (Stage 1 only) consuming a same-named primary's output
@@ -77,10 +97,13 @@ export function transformBomIdeal(rows: unknown[][]): Bom[] {
       const owner = outputOwner[line.materialCode];
       if (owner && owner !== s.bomCode) {
         const parent = boms.find((x) => x.bomCode === owner);
-        if (parent && same(parent.name, s.name)) { parent.hasSecondaryPackaging = true; parent.secondaryBomCode = s.bomCode; }
+        if (parent && same(parent.name, s.name)) {
+          parent.hasSecondaryPackaging = true; parent.secondaryBomCode = s.bomCode;
+          parent.secondaryInputQty = line.qtyPerBatch; parent.secondaryInputUom = line.uom;   // primary consumed per secondary batch
+        }
       }
     }
   }
 
-  return boms.filter((b) => b.active).map(({ active, _out, ...b }) => b);
+  return boms.filter((b) => b.active).map(({ active, _out, _labelQty, _labelUom, ...b }) => b);
 }

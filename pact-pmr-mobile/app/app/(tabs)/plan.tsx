@@ -8,12 +8,23 @@ import { api } from "../../src/api";
 import { useSession } from "../../src/session";
 import { Button } from "../../src/ui";
 import { theme } from "../../src/theme";
-import { expandSecondaryRows, rowFromBom } from "../../src/preview";
+import { expandSecondaryRows, rowFromBom, toDefault, fmtQty } from "../../src/preview";
 import { buildVouchers, dedupeKey } from "../../src/voucher";
 import type { Bom, JobRow } from "../../src/types";
 
 function addDays(iso: string, d: number) { const dt = new Date(iso + "T00:00:00"); dt.setDate(dt.getDate() + d); return dt.toISOString().slice(0, 10); }
 const tomorrow = () => addDays(new Date().toISOString().slice(0, 10), 1);
+
+// L1 unit (what PACT stores and the feed reports) on top; the default-unit view underneath.
+function UomCell({ qty, uom, defUom, name, per }: { qty: number; uom: string; defUom?: string; name: string; per?: number }) {
+  const d = qty ? toDefault(qty, uom, defUom, name, per) : null;
+  return (
+    <View style={[styles.cell, styles.cUom]}>
+      <Text style={styles.uomL1}>{uom}</Text>
+      {d ? <Text style={styles.uomDef}>{fmtQty(d.qty)} {d.uom}</Text> : null}
+    </View>
+  );
+}
 
 export default function Plan() {
   const { operator } = useSession();
@@ -100,10 +111,10 @@ export default function Plan() {
                   <View style={[styles.tr, styles.thead]}>
                     <Text style={[styles.cell, styles.th, styles.cSno]}>#</Text>
                     <Text style={[styles.cell, styles.th, styles.cName]}>BOM name</Text>
-                    <Text style={[styles.cell, styles.th, styles.cQty]}>St1 Qty</Text>
-                    <Text style={[styles.cell, styles.th, styles.cUom]}>UOM</Text>
-                    <Text style={[styles.cell, styles.th, styles.cQty]}>St2 Qty</Text>
-                    <Text style={[styles.cell, styles.th, styles.cUom]}>UOM</Text>
+                    <Text style={[styles.cell, styles.th, styles.cQty]}>S1 Qty</Text>
+                    <Text style={[styles.cell, styles.th, styles.cUom, { textAlign: "center" }]}>UOM</Text>
+                    <Text style={[styles.cell, styles.th, styles.cQty]}>S2 Qty</Text>
+                    <Text style={[styles.cell, styles.th, styles.cUom, { textAlign: "center" }]}>UOM</Text>
                     <Text style={[styles.cell, styles.th, styles.cSize]}>Size</Text>
                     <Text style={[styles.cell, styles.th, styles.cSec]}>Sec Pack</Text>
                     <Text style={[styles.cell, styles.th, styles.cBatch]}>Batches</Text>
@@ -121,11 +132,11 @@ export default function Plan() {
                         {auto ? <Text style={[styles.cell, styles.cQty]}>{r.stage1Qty}</Text> : (
                           <TextInput style={[styles.cell, styles.cQty, styles.cellInput]} keyboardType="decimal-pad" value={String(r.stage1Qty)} onChangeText={(v) => patchRow(r.bomCode, { stage1Qty: Number(v) || 0 })} />
                         )}
-                        <Text style={[styles.cell, styles.cUom]}>{r.stage1Uom}</Text>
+                        <UomCell qty={r.stage1Qty} uom={r.stage1Uom} defUom={r.stage1DefUom} name={r.bomName} per={r.stage1DefPer} />
                         {auto ? <Text style={[styles.cell, styles.cQty]}>{r.stage2Qty}</Text> : (
                           <TextInput style={[styles.cell, styles.cQty, styles.cellInput]} keyboardType="decimal-pad" value={String(r.stage2Qty)} onChangeText={(v) => patchRow(r.bomCode, { stage2Qty: Number(v) || 0 })} />
                         )}
-                        <Text style={[styles.cell, styles.cUom]}>{r.stage2Uom}</Text>
+                        <UomCell qty={r.stage2Qty} uom={r.stage2Uom} defUom={r.stage2DefUom} name={r.bomName} />
                         <Text style={[styles.cell, styles.cSize]}>{r.bomSizeType}</Text>
                         <Text style={[styles.cell, styles.cSec, { color: r.secondaryPackaging ? theme.accent : theme.muted, fontWeight: "700" }]}>{r.secondaryPackaging ? "YES" : "—"}</Text>
                         {auto ? <Text style={[styles.cell, styles.cBatch]}>{r.batches}</Text> : (
@@ -212,7 +223,7 @@ const styles = StyleSheet.create({
   trAuto: { backgroundColor: "#fff7ec" },
   cell: { paddingHorizontal: 6, paddingVertical: 10, fontSize: 13, color: theme.text },
   cellInput: { borderWidth: 1, borderColor: theme.border, borderRadius: 6, marginHorizontal: 4, paddingVertical: 6, textAlign: "center", backgroundColor: "#fff" },
-  cSno: { width: 28, textAlign: "center" }, cName: { width: 150 }, cQty: { width: 68, textAlign: "center" }, cUom: { width: 48, textAlign: "center", color: theme.muted }, cSize: { width: 90 }, cSec: { width: 70, textAlign: "center" }, cBatch: { width: 84, textAlign: "center" }, cAct: { width: 34, alignItems: "center" },
+  cSno: { width: 28, textAlign: "center" }, cName: { width: 150 }, cQty: { width: 68, textAlign: "center" }, cUom: { width: 78, alignItems: "center" }, uomL1: { fontSize: 12, color: theme.muted, textAlign: "center" }, uomDef: { fontSize: 11, color: theme.brand, fontWeight: "600", textAlign: "center", marginTop: 1 }, cSize: { width: 90 }, cSec: { width: 70, textAlign: "center" }, cBatch: { width: 84, textAlign: "center" }, cAct: { width: 34, alignItems: "center" },
   nameTxt: { fontSize: 13, fontWeight: "600", color: theme.text }, codeTxt: { fontSize: 10, color: theme.muted },
   batchBtn: { fontSize: 20, color: theme.brand, fontWeight: "800", paddingHorizontal: 6 }, batchNum: { minWidth: 20, textAlign: "center", fontWeight: "700", color: theme.text },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 10, padding: 12, backgroundColor: theme.card, borderTopWidth: 1, borderColor: theme.border },

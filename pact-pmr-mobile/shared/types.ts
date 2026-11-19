@@ -22,6 +22,8 @@ export interface BomLine {
   uom: UOM;
 }
 
+export interface StageOut { qty: number; uom: UOM; defUom?: UOM }
+
 export interface Bom {
   bomCode: string;               // e.g. BOM000158 / B000053
   name: string;                  // e.g. "ALOO SABJI (1 KG)"
@@ -34,6 +36,15 @@ export interface Bom {
   stage2: BomLine[];             // Stage 2 materials (empty for stage-1-only BOMs)
   hasSecondaryPackaging: boolean;
   secondaryBomCode?: string;     // the packaging BOM that consumes this BOM's output
+  // Stage-wise OUTPUT per batch (from the feed's OUTPUT rows). S1 = Stage 1 output
+  // (the WIP for a 2-stage BOM, or the finished pack for a stage-1-only BOM); S2 = Stage 2 output.
+  // qty/uom are in the item's L1 unit (as the feed reports them); defUom = default unit for display.
+  stage1Out?: StageOut;
+  stage2Out?: StageOut;
+  // On a primary with secondary packaging: how much of THIS BOM's output one batch of the
+  // secondary BOM consumes (e.g. 8000 Gms of the 1 KG pack per 8 KG carton).
+  secondaryInputQty?: number;
+  secondaryInputUom?: UOM;
 }
 
 // ---- Production group (per date) ----
@@ -63,6 +74,11 @@ export interface JobRow {
   secondaryPackaging: boolean;
   secondaryBomCode?: string;
   autoFromSecondaryOf?: string;  // set when this row was auto-added as a packaging BOM
+  packInputQty?: number;         // auto pack row: total primary output it consumes (all batches)
+  packInputUom?: UOM;
+  stage1DefUom?: UOM;            // default unit to show beside the L1 qty (display only)
+  stage1DefPer?: number;         // carton row: g/ml one carton holds (for the default-unit view)
+  stage2DefUom?: UOM;
 }
 
 // ---- Persisted vouchers (created on submit) ----

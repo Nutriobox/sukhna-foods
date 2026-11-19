@@ -22,7 +22,10 @@ export function buildVouchers(productionDate: string, rows: JobRow[], byCode: Re
     const lines: BuiltLine[] = [];
     if (bom) {
       for (const l of bom.stage1) lines.push({ materialCode: l.materialCode, materialName: l.materialName, qty: l.qtyPerBatch, uom: l.uom, stage: 1 });
-      if (row.autoFromSecondaryOf) lines.unshift({ materialCode: row.autoFromSecondaryOf, materialName: `${row.bomName} output`, qty: row.batches ? +(row.stage1Qty / row.batches).toFixed(3) : row.stage1Qty, uom: row.stage1Uom, stage: 1 });
+      if (row.autoFromSecondaryOf) {
+        const inQty = row.packInputQty ?? 0;   // primary output consumed (S1 is now the carton count)
+        lines.unshift({ materialCode: row.autoFromSecondaryOf, materialName: `${row.bomName} output`, qty: +(inQty / batches).toFixed(3), uom: row.packInputUom || row.stage1Uom, stage: 1 });
+      }
       for (const l of bom.stage2) lines.push({ materialCode: l.materialCode, materialName: l.materialName, qty: l.qtyPerBatch, uom: l.uom, stage: 2 });
     }
     for (let b = 1; b <= batches; b++) pmrs.push({ jobBomCode: row.bomCode, batchNo: b, bomCode: row.bomCode, bomName: row.bomName, lines });
