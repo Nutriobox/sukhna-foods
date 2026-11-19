@@ -10,6 +10,7 @@ import { Button } from "../../src/ui";
 import { theme } from "../../src/theme";
 import { expandSecondaryRows, rowFromBom, toDefault, fmtQty } from "../../src/preview";
 import { buildVouchers, dedupeKey } from "../../src/voucher";
+import { CalendarModal } from "../../src/CalendarModal";
 import type { Bom, JobRow } from "../../src/types";
 
 function addDays(iso: string, d: number) { const dt = new Date(iso + "T00:00:00"); dt.setDate(dt.getDate() + d); return dt.toISOString().slice(0, 10); }
@@ -32,6 +33,7 @@ export default function Plan() {
   const [boms, setBoms] = useState<Bom[]>([]);
   const [rows, setRows] = useState<JobRow[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,7 +79,9 @@ export default function Plan() {
         <Text style={styles.label}>Production date</Text>
         <View style={styles.dateRow}>
           <TouchableOpacity style={styles.stepBtn} onPress={() => setDate((d) => addDays(d, -1))}><Text style={styles.stepTxt}>‹</Text></TouchableOpacity>
-          <TextInput style={styles.dateInput} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" />
+          <TouchableOpacity style={styles.dateInput} onPress={() => setCalOpen(true)}>
+            <Text style={styles.dateTxt}>{date}</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.stepBtn} onPress={() => setDate((d) => addDays(d, 1))}><Text style={styles.stepTxt}>›</Text></TouchableOpacity>
         </View>
         <View style={styles.quickRow}>
@@ -115,7 +119,6 @@ export default function Plan() {
                     <Text style={[styles.cell, styles.th, styles.cUom, { textAlign: "center" }]}>UOM</Text>
                     <Text style={[styles.cell, styles.th, styles.cQty]}>S2 Qty</Text>
                     <Text style={[styles.cell, styles.th, styles.cUom, { textAlign: "center" }]}>UOM</Text>
-                    <Text style={[styles.cell, styles.th, styles.cSize]}>Size</Text>
                     <Text style={[styles.cell, styles.th, styles.cSec]}>Sec Pack</Text>
                     <Text style={[styles.cell, styles.th, styles.cBatch]}>Batches</Text>
                     <Text style={[styles.cell, styles.th, styles.cAct]}></Text>
@@ -137,7 +140,6 @@ export default function Plan() {
                           <TextInput style={[styles.cell, styles.cQty, styles.cellInput]} keyboardType="decimal-pad" value={String(r.stage2Qty)} onChangeText={(v) => patchRow(r.bomCode, { stage2Qty: Number(v) || 0 })} />
                         )}
                         <UomCell qty={r.stage2Qty} uom={r.stage2Uom} defUom={r.stage2DefUom} name={r.bomName} />
-                        <Text style={[styles.cell, styles.cSize]}>{r.bomSizeType}</Text>
                         <Text style={[styles.cell, styles.cSec, { color: r.secondaryPackaging ? theme.accent : theme.muted, fontWeight: "700" }]}>{r.secondaryPackaging ? "YES" : "—"}</Text>
                         {auto ? <Text style={[styles.cell, styles.cBatch]}>{r.batches}</Text> : (
                           <View style={[styles.cell, styles.cBatch, { flexDirection: "row", alignItems: "center", justifyContent: "center" }]}>
@@ -167,6 +169,8 @@ export default function Plan() {
           <Button title={busy ? "Submitting…" : "Submit to PACT"} onPress={onSubmit} disabled={busy} style={{ flex: 2 }} />
         </View>
       ) : null}
+
+      <CalendarModal visible={calOpen} value={date} onPick={setDate} onClose={() => setCalOpen(false)} />
 
       <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -205,7 +209,8 @@ const styles = StyleSheet.create({
   dateRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepBtn: { width: 44, height: 44, borderRadius: 10, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center" },
   stepTxt: { fontSize: 22, color: theme.brand, fontWeight: "800" },
-  dateInput: { flex: 1, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: 10, paddingVertical: 11, paddingHorizontal: 12, fontSize: 17, textAlign: "center", color: theme.text },
+  dateInput: { flex: 1, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: 10, paddingVertical: 11, paddingHorizontal: 12, alignItems: "center" },
+  dateTxt: { fontSize: 17, color: theme.text },
   quickRow: { flexDirection: "row", gap: 16, marginTop: 8, alignItems: "center" },
   quick: { color: theme.brand, fontWeight: "700", fontSize: 13 },
   bomCount: { color: theme.muted, fontSize: 12, marginLeft: "auto" },
@@ -223,7 +228,7 @@ const styles = StyleSheet.create({
   trAuto: { backgroundColor: "#fff7ec" },
   cell: { paddingHorizontal: 6, paddingVertical: 10, fontSize: 13, color: theme.text },
   cellInput: { borderWidth: 1, borderColor: theme.border, borderRadius: 6, marginHorizontal: 4, paddingVertical: 6, textAlign: "center", backgroundColor: "#fff" },
-  cSno: { width: 28, textAlign: "center" }, cName: { width: 150 }, cQty: { width: 68, textAlign: "center" }, cUom: { width: 78, alignItems: "center" }, uomL1: { fontSize: 12, color: theme.muted, textAlign: "center" }, uomDef: { fontSize: 11, color: theme.brand, fontWeight: "600", textAlign: "center", marginTop: 1 }, cSize: { width: 90 }, cSec: { width: 70, textAlign: "center" }, cBatch: { width: 84, textAlign: "center" }, cAct: { width: 34, alignItems: "center" },
+  cSno: { width: 28, textAlign: "center" }, cName: { width: 150 }, cQty: { width: 68, textAlign: "center" }, cUom: { width: 78, alignItems: "center" }, uomL1: { fontSize: 12, color: theme.muted, textAlign: "center" }, uomDef: { fontSize: 11, color: theme.brand, fontWeight: "600", textAlign: "center", marginTop: 1 }, cSec: { width: 70, textAlign: "center" }, cBatch: { width: 84, textAlign: "center" }, cAct: { width: 34, alignItems: "center" },
   nameTxt: { fontSize: 13, fontWeight: "600", color: theme.text }, codeTxt: { fontSize: 10, color: theme.muted },
   batchBtn: { fontSize: 20, color: theme.brand, fontWeight: "800", paddingHorizontal: 6 }, batchNum: { minWidth: 20, textAlign: "center", fontWeight: "700", color: theme.text },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 10, padding: 12, backgroundColor: theme.card, borderTopWidth: 1, borderColor: theme.border },
