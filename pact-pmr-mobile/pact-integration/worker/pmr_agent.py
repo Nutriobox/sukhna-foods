@@ -37,6 +37,8 @@ NOSAVE = os.environ.get("PMR_NOSAVE") == "1"
 # PMR testing: PMR_ONLY=1 skips create_job (jobs already exist); PMR_NOPOST=1 fills one PMR, no Post.
 PMR_ONLY = os.environ.get("PMR_ONLY") == "1"
 NOPOST = os.environ.get("PMR_NOPOST") == "1"
+# Real PMR posting is OFF until C:\pact\ARM_PMR_POST exists (create it once a supervised PMR posts cleanly).
+ARM_POST = os.path.exists(os.path.join(HERE, "ARM_PMR_POST"))
 
 def log(*a): print(datetime.datetime.now().isoformat(timespec="seconds"), "[pmr_agent]", *a, flush=True)
 
@@ -560,25 +562,48 @@ def live_run(req):
                     raise RuntimeError("PMR form did not open")
         raise RuntimeError("menu item 'Production Material Request' not found")
 
+    def type_text(t):
+        # pywinauto send_keys treats + ^ % ~ ( ) { } [ ] as commands: brace-escape them.
+        send_keys("".join("{%s}" % ch if ch in "+^%~(){}[]" else ch for ch in str(t)), with_spaces=True)
+
     def pick_pending(doc_name):
+        """Pending List opens a 'Search' window (Linked / Code / Name / Production Date) whose list is
+        virtualized (~17 rows loaded). CONFIRMED on the box 2026-11-20: TYPING the job name into its search
+        box (right of the 'Full Text' / 'Contains' combos) and pressing Enter filters to the job AND opens
+        Link Info directly. (A clipboard paste did not land in that box.)"""
         w = win(refresh=True)
         pl = [d for d in onscreen_named(w, "Pending List") if d.element_info.control_type == "Button"]
         if not pl: raise RuntimeError("'Pending List' button not found")
-        pl[0].click_input(); _t.sleep(2.0)
-        item = wait_named(doc_name, None, 8)
-        if not item: raise RuntimeError("job not in Pending List (it lists only jobs dated today or later): " + doc_name)
-        top0 = item[0].rectangle().top
-        item[0].click_input(); _t.sleep(0.8)
-        for attempt in ("enter", "ok", "double"):
-            if attempt == "enter":
+        pl[0].click_input(); _t.sleep(1.0)
+        # the Search window can take several seconds to load on the box: wait for its 'Detailed Search' button
+        if not wait_named("Detailed Search", None, 15): raise RuntimeError("Pending List search window did not open")
+        _t.sleep(1.2)
+        # The search box has keyboard focus when the window opens (CONFIRMED 2026-11-20): type straight in.
+        send_keys("^a{BACKSPACE}"); type_text(doc_name); _t.sleep(1.5); send_keys("{ENTER}")
+        if wait_named("Link Info", None, 8): log("  pending job picked via search (focused box) + Enter"); return
+        # Fallback: click the search box = widest Edit in the band just below 'Detailed Search', then retype.
+        w = win(refresh=True)
+        ds = onscreen_named(w, "Detailed Search")
+        if ds:
+            d = ds[0].rectangle()
+            eds = [e for e in w.descendants(control_type="Edit")
+                   if e.rectangle().width() > 80 and d.bottom < e.rectangle().top < d.bottom + 160 and d.left - 800 < e.rectangle().left < d.right]
+            if eds:
+                rc = max(eds, key=lambda e: e.rectangle().left).rectangle()
+                mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(0.4)
+                send_keys("^a{BACKSPACE}"); type_text(doc_name); _t.sleep(1.5)
                 send_keys("{ENTER}")
-            elif attempt == "ok":
-                ok = [d for d in onscreen_named(win(refresh=True), "OK") if d.rectangle().top > top0]
-                if ok: ok[0].click_input()
-            else:
-                it = onscreen_named(win(refresh=True), doc_name)
-                if it: it[0].double_click_input()
-            if wait_named("Link Info", None, 5): return
+        if wait_named("Link Info", None, 8): log("  pending job picked via search + Enter"); return
+        # fallback: click the filtered row, then the window's Ok
+        item = wait_named(doc_name, None, 3)
+        if not item: raise RuntimeError("job not in Pending List (it lists only jobs dated today or later): " + doc_name)
+        item[0].click_input(); _t.sleep(0.8)
+        for nm in ("Ok", "OK"):
+            ok = onscreen_named(win(refresh=True), nm, "Text")
+            if ok:
+                r2 = max(ok, key=lambda d: d.rectangle().left).rectangle()
+                mouse.click(coords=((r2.left + r2.right)//2, r2.top - 12)); break
+        if wait_named("Link Info", None, 6): log("  pending job picked via row + Ok"); return
         raise RuntimeError("Link Info did not open for " + doc_name)
 
     def link_info(stages):
@@ -606,23 +631,42 @@ def live_run(req):
             except Exception:
                 chk[0].click_input()
             _t.sleep(1.2)
+            # CONFIRMED 2026-11-20: ticking Select All only marks the rows; 'Add Rows' (round icon above its
+            # label, top-right of Link Info) copies them into the lower grid -- without it Ok says
+            # "Please add atleast one row".
+            ar = onscreen_named(win(refresh=True), "Add Rows")
+            if not ar: raise RuntimeError("Link Info 'Add Rows' not found")
+            rc = min(ar, key=lambda d: abs(d.rectangle().top - (L.top + 110))).rectangle()
+            mouse.click(coords=((rc.left + rc.right)//2, rc.top - 14)); _t.sleep(1.5)
+            log("  link info: added", st, "rows")
         btns = [b for b in win(refresh=True).descendants(control_type="Button") if b.rectangle().width() > 0]
         ok = nearest(btns, L.left + 442, L.top + 451)                # Ok sits left of Close at the bottom
         rc = ok.rectangle(); mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(2.5)
         if onscreen_named(win(refresh=True), "Link Info"): raise RuntimeError("Link Info still open after Ok")
 
     def batch_allocation(n):
+        """Batch Allocation (aid 586293) opens a Name/Code grid (Batch 1, Batch 10..19, Batch 2, ...). CONFIRMED
+        2026-11-20: the list takes ~2 s to appear on the box and opens at the TOP with 'Batch 1' visible --
+        so WAIT for it before looking, and only scroll if the wanted batch is not on screen."""
         want = "Batch %d" % n
         cb = by_aid(win(refresh=True), "586293", "ComboBox")
         if not cb: raise RuntimeError("Batch Allocation combo (586293) not found")
-        rc = cb[0].rectangle(); mouse.click(coords=(rc.right - 8, (rc.top + rc.bottom)//2)); _t.sleep(1.2)   # open the list
-        for i in range(12):
-            hit = [d for d in onscreen_named(win(refresh=True), want) if d.rectangle().top > rc.bottom]
-            if hit:
-                hit[0].click_input(); _t.sleep(1.0)
-                got = by_aid(win(refresh=True), "586293", "ComboBox")[0].window_text()
-                log("  batch allocation ->", repr(got)); return
-            mouse.scroll(coords=((rc.left + rc.right)//2, rc.bottom + 120), wheel_dist=-3); _t.sleep(0.5)
+        rc = cb[0].rectangle(); mouse.click(coords=(rc.right - 8, (rc.top + rc.bottom)//2))
+        lx, ly = (rc.left + rc.right)//2, rc.bottom + 120
+        def visible():
+            return [d for d in find_named(win(refresh=True), want) if d.rectangle().width() > 0 and d.rectangle().top > rc.bottom]
+        def pick(hit):
+            hit[0].click_input(); _t.sleep(1.0)
+            log("  batch allocation ->", repr(by_aid(win(refresh=True), "586293", "ComboBox")[0].window_text()))
+        for _ in range(16):                                   # wait up to ~8 s for the list to open
+            _t.sleep(0.5)
+            hit = visible()
+            if hit: return pick(hit)
+            if find_named(win(refresh=True), "Batch 1"): break   # list is open, wanted batch further down
+        for wheel in [-3] * 10 + [3] * 20:                    # down, then back up
+            mouse.scroll(coords=(lx, ly), wheel_dist=wheel); _t.sleep(0.5)
+            hit = visible()
+            if hit: return pick(hit)
         send_keys("{ESC}")
         raise RuntimeError(want + " not found in Batch Allocation list")
 
@@ -652,6 +696,8 @@ def live_run(req):
             step(f"b{n} link info",        lambda: link_info(stages))
             step(f"b{n} batch allocation", lambda: batch_allocation(n))
             step(f"b{n} actual job size",  lambda: set_edit(by_aid(win(refresh=True), "586228", "Edit")[0], 1))
+            # Operator (2026-11-20): Executed Job Size is also set to 1 by hand before Post (aid 586229, right of Actual).
+            step(f"b{n} executed job size", lambda: set_edit(by_aid(win(refresh=True), "586229", "Edit")[0], 1))
             no = doc_number(); log(f"  b{n} doc no:", no)
             if NOPOST:
                 log("  NOPOST: PMR filled, stopping before Post"); out[bp["batchNo"]] = None; return out
@@ -673,6 +719,11 @@ def live_run(req):
         log("NOSAVE: skipping all PMR posting")
         write_result("partial", jobs_out, [], note="NOSAVE dry run (create_job only, no Save)")
         return
+    if not (ARM_POST or NOPOST):
+        log("PMR posting not armed (no ARM_PMR_POST file) -- jobs only")
+        st = "partial" if any(x["jobNo"] for x in jobs_out) else "error"
+        write_result(st, jobs_out, [], note=(" | ".join(errors) + " | " if errors else "") + "PMR posting not enabled yet")
+        return
     # PMRs: one Pending-List document per job carries all its batches -> post once, read N numbers.
     by_job = {}
     for p in req["pmrs"]:
@@ -687,6 +738,8 @@ def live_run(req):
             num_map = {b["batchNo"]: None for b in batches}
         for b in batches:
             pmrs_out.append({"jobBomCode": job_code, "batchNo": b["batchNo"], "pmrNo": num_map.get(b["batchNo"])})
+        if NOPOST:
+            log("NOPOST: stopping after the first job's PMR"); break
 
     posted = [x for x in jobs_out if x["jobNo"]] and all(x["pmrNo"] for x in pmrs_out)
     status = "ok" if posted and not errors else ("partial" if (any(x["jobNo"] for x in jobs_out) or any(x["pmrNo"] for x in pmrs_out)) else "error")
