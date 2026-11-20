@@ -34,6 +34,9 @@ LIVE = os.environ.get("PMR_LIVE") == "1"
 # Tuning safety: PMR_NOSAVE=1 drives the real PACT flow but STOPS before any Save/Post,
 # so create_job can be exercised end-to-end without creating a voucher. Also skips post_pmr.
 NOSAVE = os.environ.get("PMR_NOSAVE") == "1"
+# PMR testing: PMR_ONLY=1 skips create_job (jobs already exist); PMR_NOPOST=1 fills one PMR, no Post.
+PMR_ONLY = os.environ.get("PMR_ONLY") == "1"
+NOPOST = os.environ.get("PMR_NOPOST") == "1"
 
 def log(*a): print(datetime.datetime.now().isoformat(timespec="seconds"), "[pmr_agent]", *a, flush=True)
 
@@ -141,6 +144,38 @@ def live_run(req):
             _wcache["w"] = Desktop(backend="uia").window(handle=_pact_hwnd_restored())
         return _wcache["w"]
     def click(w, **kw):   w.child_window(**kw).wait("visible enabled", timeout=12).click_input()
+    def find_named(w, nm, ct=None):
+        """Elements of w named exactly nm (optionally of control type ct), filtered SERVER-SIDE by
+        UI Automation -- fast even with a big grid on screen. pywinauto spells the name filter
+        `title=` in 0.6.x and `name=` later; fall back to a (slow) Python walk if neither works."""
+        kw = {"control_type": ct} if ct else {}
+        for key in ("title", "name"):
+            try: return w.descendants(**dict(kw, **{key: nm}))
+            except TypeError: continue
+        out = []
+        for d in w.descendants(**kw):
+            try:
+                if (d.element_info.name or "") == nm: out.append(d)
+            except Exception: pass
+        return out
+    def click_tab(w, name):
+        """Click an INNER form tab (General / Output / ...), disambiguated from the
+        same-named RIBBON dashboard buttons. CONFIRMED on the box 2026-11-18: when the
+        PACT shell is on the HOME ribbon it shows 'General' and 'Flows' DashBoard buttons,
+        so a plain child_window(title=...) match is AMBIGUOUS (2 elements) and throws.
+        The inner form tab always sits BELOW the ribbon button, so among on-screen matches
+        pick the one with the largest top (lowest on screen)."""
+        # descendants(title=...) lets UI Automation filter server-side (fast); walking every element
+        # and reading its name is very slow when a big grid (e.g. Stock Outward) is on screen.
+        wr = w.rectangle(); cands = []
+        for d in find_named(w, name):
+            try: rc = d.rectangle()
+            except Exception: continue
+            if wr.left <= rc.left <= wr.right and wr.top <= rc.top <= wr.bottom and rc.width() > 0 and rc.height() > 0:
+                cands.append(d)
+        if not cands:
+            raise RuntimeError("inner tab %r not found on screen" % name)
+        max(cands, key=lambda d: d.rectangle().top).click_input()
     def dbl(w, **kw):     w.child_window(**kw).wait("visible", timeout=12).double_click_input()
     def typ(w, text, **kw):
         c = w.child_window(**kw).wait("visible enabled", timeout=12); c.set_focus()
@@ -269,10 +304,7 @@ def live_run(req):
         auto_id='Save' Button at y405/435 is the WRONG one and does not save the job."""
         wr = w.rectangle()
         saves = []
-        for d in w.descendants():
-            try: nm = d.element_info.name or ""
-            except Exception: nm = ""
-            if nm != "Save": continue
+        for d in find_named(w, "Save"):             # server-side filter (fast)
             try: rc = d.rectangle()
             except Exception: continue
             if wr.left <= rc.left <= wr.right and wr.top <= rc.top <= wr.bottom:
@@ -284,12 +316,94 @@ def live_run(req):
         cy = top.top - 10                               # the floppy icon is above its text label
         mouse.click(coords=(cx, cy)); _t.sleep(1.5)
 
+    def open_add_jobs():
+        """Open a FRESH Add Jobs form so the agent never depends on what was left on screen.
+        CONFIRMED element names on the box 2026-11-19:
+          doc tabs   TabItem 'PACT.VIEWMODEL.AddCostCenterViewModel' (Add Jobs, has an 'X' Button)
+                     TabItem 'PACT.VIEWMODEL.CostCenterViewModel'    (Jobs list)
+          ribbon     'PRODUCTION' tab -> 'Jobs' Button (Production Process group)
+          Jobs list  toolbar 'Add' -> quick-add side panel -> its 'Detail' -> full Add Jobs tab
+        1) close any open Add Jobs tab (discards a stale / half-filled form; a save prompt -> No),
+        2) PRODUCTION -> Jobs -> Add -> Detail, 3) wait for the full form's Group combo (2269)."""
+        w = win(refresh=True); wr = w.rectangle()
+        def named(nm, ct=None, pred=None):
+            # Server-side UIA filter: CONFIRMED 2026-11-19 a full Python walk of w.descendants() hung
+            # for minutes when the Stock Outward grid was the active tab.
+            out = []
+            for d in find_named(w, nm, ct):
+                try:
+                    rc = d.rectangle()
+                    if rc.width() <= 0 or not (wr.left <= rc.left <= wr.right and wr.top <= rc.top <= wr.bottom): continue
+                    if pred and not pred(rc): continue
+                    out.append(d)
+                except Exception: pass
+            return out
+        main = w.handle
+        def answer_no():
+            # A "save changes?" prompt is its own small top-level window: press its No button.
+            for _ in range(4):
+                _t.sleep(0.5)
+                for top in Desktop(backend="uia").windows():
+                    try:
+                        if top.handle == main: continue
+                        for b in top.descendants(control_type="Button"):
+                            if (b.element_info.name or "").replace("&", "").strip().lower() == "no":
+                                log("  close prompt -> No"); b.click_input(); _t.sleep(0.8); return
+                    except Exception: pass
+        # 1) close stale Add Jobs tab(s)
+        for _ in range(3):
+            tabs = named("PACT.VIEWMODEL.AddCostCenterViewModel", "TabItem")
+            if not tabs: break
+            trc = tabs[0].rectangle()
+            xs = [b for b in named("X", "Button") if trc.left <= b.rectangle().left <= trc.right and trc.top - 5 <= b.rectangle().top <= trc.bottom]
+            if not xs: log("  no X on Add Jobs tab"); break
+            xs[0].click_input(); log("  closed old Add Jobs tab"); answer_no()
+            w = win(refresh=True); wr = w.rectangle()
+        # 2) PRODUCTION ribbon tab (the small header, not the 110px-tall ribbon body)
+        p = named("PRODUCTION", pred=lambda rc: rc.height() < 40 and rc.top < wr.top + 40)
+        if not p: raise RuntimeError("PRODUCTION ribbon tab not found")
+        p[-1].click_input(); _t.sleep(1.0)
+        # 3) Jobs button
+        j = named("Jobs", "Button", lambda rc: rc.top < wr.top + 120)
+        if not j: raise RuntimeError("ribbon 'Jobs' button not found")
+        j[0].click_input(); _t.sleep(1.5)
+        # CONFIRMED 2026-11-19: if the Jobs list is ALREADY open as a tab but another tab (e.g. Stock
+        # Outward) is in front, the ribbon button does not bring it forward -> also click its doc tab.
+        jt = named("PACT.VIEWMODEL.CostCenterViewModel", "TabItem")
+        if jt: jt[0].click_input(); _t.sleep(1.5)
+        # 4) 'Add' on the Jobs list toolbar: click its icon (just above the label), then the label
+        a = []
+        for _ in range(10):
+            a = named("Add", pred=lambda rc: wr.top + 130 <= rc.top <= wr.top + 220 and rc.left < wr.left + 1100)
+            if a: break
+            _t.sleep(0.5)
+        if not a: raise RuntimeError("Jobs list 'Add' not found")
+        def click_label(lbl, done, what):
+            # Toolbar buttons are an icon with a text label under it: click the icon, then the label.
+            rc = lbl.rectangle(); cx = (rc.left + rc.right) // 2
+            for cy in (rc.top - 10, (rc.top + rc.bottom) // 2):
+                mouse.click(coords=(cx, cy))
+                for _ in range(16):
+                    _t.sleep(0.5)
+                    if done(): return
+                log("  %s click at y=%d had no effect, retrying" % (what, cy))
+            raise RuntimeError(what + " did not open")
+        # CONFIRMED 2026-11-19: 'Add' opens a quick-add SIDE PANEL on the right of the Jobs list
+        # (Code/Name/Job Size/Status/Group/Production Date + Save / Detail / Cancel) -- NOT the full
+        # form. Its 'Detail' button opens the full Add Jobs tab (General / ... / Output tabs).
+        side = lambda: named("Detail", pred=lambda rc: rc.left > wr.left + 1000)
+        click_label(a[0], lambda: bool(side()), "Jobs list 'Add'")
+        full = lambda: bool(named("PACT.VIEWMODEL.AddCostCenterViewModel", "TabItem"))
+        click_label(side()[0], full, "side panel 'Detail'")
+        _t.sleep(1.0)
+        win(refresh=True).child_window(auto_id="2269", control_type="ComboBox").wait("visible", timeout=15)
+
     def create_job(job):
         """Authoritative flow (confirmed with the operator + PSR recording) on the
         PRODUCTION > Jobs > Add Jobs form. The Output grid is custom-drawn and NOT
         UIA-addressable, so its cells are driven by window-relative COORDINATES;
-        header fields use the locked auto_ids. Assumes a FRESH Add Jobs form is open
-        (navigation Production ribbon -> Jobs -> Add is still TUNE / caller's job).
+        header fields use the locked auto_ids. open_add_jobs() opens a FRESH Add Jobs form first
+        (PRODUCTION ribbon -> Jobs -> Add; any stale Add Jobs tab is closed first).
 
           1. Group combo (2269) = production-date group (select_group: edit-child DOWN-scan).
           2. Output tab.
@@ -302,7 +416,9 @@ def live_run(req):
           7. Job Size (2323) = batch count.
           8. Save.
         """
-        log("create_job:", job["docName"]); w = win(refresh=True)
+        log("create_job:", job["docName"])
+        step("open Add Jobs", open_add_jobs)                                           # fresh form every job
+        w = win(refresh=True)
         n = int(job.get("batches") or 1)
         # grid-cell fractions, CONFIRMED on the box 2026-11-17 against the restored+
         # maximized 1366x728 window. Row 1 sits at FY1=0.64 (0.60 lands on the column
@@ -317,13 +433,16 @@ def live_run(req):
         DMY_SLASH = f"{date[8:10]}/{date[5:7]}/{date[0:4]}"   # "17/11/2026"
         F_PRODDATE, F_ENDDATE, FDATEY = 0.117, 0.316, 0.673
         step("Group select",     lambda: select_group(w, DMY))                        # CONFIRMED: F4-open grid DOWN-scan
-        step("General tab",      lambda: click(w, title="General"))
+        step("General tab",      lambda: click_tab(w, "General"))                       # CONFIRMED: disambiguate from ribbon 'General'
         step("Production Date",  lambda: set_date(F_PRODDATE, FDATEY, DMY_SLASH))     # CONFIRMED coord
         step("End Date",         lambda: set_date(F_ENDDATE, FDATEY, DMY_SLASH))      # mirror the production date
-        step("Output tab",       lambda: click(w, title="Output"))
+        step("Output tab",       lambda: click_tab(w, "Output"))                        # inner tab (robust vs any ribbon dup)
         step("BOM combo->cell",  lambda: grid_combo(F_BOM, FY1, job["bomName"]))     # CONFIRMED: single-click combo filter
         step("select Sno row1",  lambda: grid_click(F_SNO, FY1))                      # select row first
-        step("right-click Sno",  lambda: grid_click(F_SNO, FY1, button="right"))      # CONFIRMED
+        # CONFIRMED 2026-11-18: after BOM combo + select-click the cell is in EDIT mode, so a
+        # bare right-click yields the text Cut/Copy/Paste menu. {ESC} leaves edit mode first, then
+        # the right-click shows the GRID row menu whose items include 'All Stages'.
+        step("exit edit + rc",   lambda: (send_keys("{ESC}"), _t.sleep(0.25), grid_click(F_SNO, FY1, button="right")))
         step("All Stages",       lambda: click(w, title="All Stages", control_type="MenuItem"))  # CONFIRMED
         step("r1 Size=batches",  lambda: grid_num(F_SIZE, FY1, n))                    # CONFIRMED: Stage-2 row Size
         step("r1 Unit=BOM",      lambda: grid_pick(F_UNIT, FY1, "BOM"))              # CONFIRMED: dropdown type-ahead
@@ -346,40 +465,163 @@ def live_run(req):
             except Exception as e: log("  read_doc_no failed:", e)
         return val or job["docName"]                                                   # fallback so a save isn't mis-flagged
 
+    # ---------------- PMR (Production Material Request) -- one PMR document per batch ----------------
+    # Flow from the operator's steps recording (Recording_20261114_1405.mht, steps 41-111) and the
+    # control map probed on the box 2026-11-20 (window maximized at 0,0,1366,728):
+    #   PRODUCTION > 'Issued to Production' split-button arrow > MenuItem 'Production Material Request'
+    #   -> new PMR form (txtVoucherNo e.g. 9683, drpVoucherPrefix e.g. '26-27/', drpLinkDoc = Jobs)
+    #   -> 'Pending List' button -> list of pending jobs (only jobs dated today or later) -> pick the
+    #      job's docName -> Enter/OK -> 'Link Info' dialog:
+    #        Stages combo (Link Info title +220,+55), Remaining Qty edit (+554,+55) = 1 batch,
+    #        'Select All' CheckBox aid 'ChkSelecall'; repeat for Stage 2; Ok button (+442..+480,+451)
+    #   -> form: Batch Allocation combo aid '586293' = 'Batch <n>' (popup DataGrid, rows are UIA Text),
+    #      Actual Job Size edit aid '586228' = 1  -> Post (toolbar icon above the 'Post' label).
+    def onscreen_named(w, nm, ct=None):
+        wr = w.rectangle(); out = []
+        for d in find_named(w, nm, ct):
+            try:
+                rc = d.rectangle()
+                if rc.width() > 0 and wr.left <= rc.left <= wr.right and wr.top <= rc.top <= wr.bottom: out.append(d)
+            except Exception: pass
+        return out
+    def wait_named(nm, ct=None, timeout=10):
+        end = _t.time() + timeout
+        while _t.time() < end:
+            hit = onscreen_named(win(refresh=True), nm, ct)
+            if hit: return hit
+            _t.sleep(0.5)
+        return []
+    def nearest(els, x, y):
+        return min(els, key=lambda d: abs(d.rectangle().left - x) + abs(d.rectangle().top - y)) if els else None
+    def by_aid(w, aid, ct):
+        return [d for d in w.descendants(control_type=ct) if d.element_info.automation_id == aid and d.rectangle().width() > 0]
+    def set_edit(e, val):
+        rc = e.rectangle(); mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(0.3)
+        send_keys("^a{BACKSPACE}"); send_keys(str(val)); _t.sleep(0.2); send_keys("{TAB}"); _t.sleep(0.6)
+
+    def open_pmr_form():
+        w = win(refresh=True)
+        send_keys("{ESC}"); _t.sleep(0.3)
+        p = [d for d in onscreen_named(w, "PRODUCTION") if d.rectangle().height() < 40]
+        if not p: raise RuntimeError("PRODUCTION ribbon tab not found")
+        p[-1].click_input(); _t.sleep(1.0)
+        sb = onscreen_named(win(refresh=True), "Issued to Production", "SplitButton")
+        if not sb: raise RuntimeError("'Issued to Production' not found")
+        rc = sb[0].rectangle(); mouse.click(coords=((rc.left + rc.right)//2, rc.bottom - 6)); _t.sleep(1.5)
+        for top in Desktop(backend="uia").windows():
+            try:
+                items = top.descendants(control_type="MenuItem")
+            except Exception:
+                continue
+            for m in items:
+                if (m.element_info.name or "").strip() == "Production Material Request":
+                    m.click_input(); _t.sleep(3.0)
+                    if wait_named("Batch Allocation *", "Text", 15): return
+                    raise RuntimeError("PMR form did not open")
+        raise RuntimeError("menu item 'Production Material Request' not found")
+
+    def pick_pending(doc_name):
+        w = win(refresh=True)
+        pl = [d for d in onscreen_named(w, "Pending List") if d.element_info.control_type == "Button"]
+        if not pl: raise RuntimeError("'Pending List' button not found")
+        pl[0].click_input(); _t.sleep(2.0)
+        item = wait_named(doc_name, None, 8)
+        if not item: raise RuntimeError("job not in Pending List (it lists only jobs dated today or later): " + doc_name)
+        top0 = item[0].rectangle().top
+        item[0].click_input(); _t.sleep(0.8)
+        for attempt in ("enter", "ok", "double"):
+            if attempt == "enter":
+                send_keys("{ENTER}")
+            elif attempt == "ok":
+                ok = [d for d in onscreen_named(win(refresh=True), "OK") if d.rectangle().top > top0]
+                if ok: ok[0].click_input()
+            else:
+                it = onscreen_named(win(refresh=True), doc_name)
+                if it: it[0].double_click_input()
+            if wait_named("Link Info", None, 5): return
+        raise RuntimeError("Link Info did not open for " + doc_name)
+
+    def link_info(stages):
+        w = win(refresh=True)
+        L = onscreen_named(w, "Link Info")[0].rectangle()
+        combos = [c for c in w.descendants(control_type="ComboBox") if c.rectangle().width() > 0]
+        edits = [e for e in w.descendants(control_type="Edit") if e.rectangle().width() > 0]
+        stage_cb = nearest(combos, L.left + 220, L.top + 55)
+        remaining = nearest(edits, L.left + 554, L.top + 55)
+        for st in stages:
+            try:
+                stage_cb.select(st)
+            except Exception:
+                rc = stage_cb.rectangle(); mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(0.5)
+                send_keys(st, with_spaces=True); send_keys("{ENTER}")
+            _t.sleep(1.2)
+            try: got = stage_cb.window_text()
+            except Exception: got = "?"
+            log("  link info stage ->", repr(got))
+            set_edit(remaining, 1)                                   # one batch per PMR
+            chk = by_aid(win(refresh=True), "ChkSelecall", "CheckBox")
+            if not chk: raise RuntimeError("Link Info 'Select All' not found")
+            try:
+                if chk[0].get_toggle_state() != 1: chk[0].click_input()
+            except Exception:
+                chk[0].click_input()
+            _t.sleep(1.2)
+        btns = [b for b in win(refresh=True).descendants(control_type="Button") if b.rectangle().width() > 0]
+        ok = nearest(btns, L.left + 442, L.top + 451)                # Ok sits left of Close at the bottom
+        rc = ok.rectangle(); mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(2.5)
+        if onscreen_named(win(refresh=True), "Link Info"): raise RuntimeError("Link Info still open after Ok")
+
+    def batch_allocation(n):
+        want = "Batch %d" % n
+        cb = by_aid(win(refresh=True), "586293", "ComboBox")
+        if not cb: raise RuntimeError("Batch Allocation combo (586293) not found")
+        rc = cb[0].rectangle(); mouse.click(coords=(rc.right - 8, (rc.top + rc.bottom)//2)); _t.sleep(1.2)   # open the list
+        for i in range(12):
+            hit = [d for d in onscreen_named(win(refresh=True), want) if d.rectangle().top > rc.bottom]
+            if hit:
+                hit[0].click_input(); _t.sleep(1.0)
+                got = by_aid(win(refresh=True), "586293", "ComboBox")[0].window_text()
+                log("  batch allocation ->", repr(got)); return
+            mouse.scroll(coords=((rc.left + rc.right)//2, rc.bottom + 120), wheel_dist=-3); _t.sleep(0.5)
+        send_keys("{ESC}")
+        raise RuntimeError(want + " not found in Batch Allocation list")
+
+    def doc_number():
+        w = win(refresh=True)
+        pre = by_aid(w, "drpVoucherPrefix", "ComboBox"); no = by_aid(w, "txtVoucherNo", "Edit")
+        return ((pre[0].window_text() if pre else "") + (no[0].window_text() if no else "")).strip()
+
+    def post_doc():
+        lab = [d for d in onscreen_named(win(refresh=True), "Post") if d.element_info.control_type == "Text"]
+        if not lab: raise RuntimeError("toolbar 'Post' not found")
+        top = min(lab, key=lambda d: d.rectangle().top).rectangle()
+        mouse.click(coords=((top.left + top.right)//2, top.top - 12)); _t.sleep(3.0)
+
     def post_pmr_doc(job, batches):
-        """Post ONE Pending-List document that carries all batches of a job -> N PMR vouchers.
-        Recording: Flows -> Pending List -> open '<product> <date> <N>BATCH' ->
-        Stage 1 -> Select All -> Stage 2 -> Select All ->
-        for each Batch tab: enter the Gms quantity per material line -> Post.
-        Returns a {batchNo: pmrNo} map. batches = this job's pmr entries (one per batch)."""
-        log("post_pmr_doc:", job["docName"], f"({len(batches)} batches)"); w = win()
-        step("Flows",         lambda: click(w, title="Flows"))
-        step("Pending List",  lambda: click(w, title="Pending List"))
-        step("open doc",      lambda: click(w, title=job["docName"]))
-        # select the whole recipe for both stages
-        step("Stage 1",       lambda: click(w, title="Stage 1"))
-        step("Stage 1 all",   lambda: click(w, title="Select All", control_type="CheckBox"))
-        has_s2 = any(l["stage"] == 2 for b in batches for l in b["lines"])
-        if has_s2:
-            step("Stage 2",     lambda: click(w, title="Stage 2"))
-            step("Stage 2 all", lambda: click(w, title="Select All", control_type="CheckBox"))
-        # per-batch Gms quantities (TUNE: Gms column cells show as "<n> (custom)" per material row)
+        """One PMR per batch: new PMR form -> Pending List -> job -> Link Info (Remaining Qty 1,
+        Select All per stage) -> Batch Allocation 'Batch n' -> Actual Job Size 1 -> Post.
+        PMR_NOPOST=1 fills the FIRST batch and stops before Post (dry run).
+        Returns {batchNo: pmrNo}."""
+        log("post_pmr_doc:", job["docName"], f"({len(batches)} batches)")
+        stages = ["Stage 1"] + (["Stage 2"] if any(l["stage"] == 2 for b in batches for l in b["lines"]) else [])
+        out = {}
         for bp in batches:
-            try: step(f"Batch {bp['batchNo']} tab", lambda: click(w, title=f"Batch {bp['batchNo']}"))
-            except Exception as e: log("  TUNE batch tab:", bp["batchNo"], "->", e)
-            for ln in bp["lines"]:
-                try: typ(w, ln["qty"], title=ln["materialName"]); log("  qty ok:", bp["batchNo"], ln["materialCode"])
-                except Exception as e: log("  TUNE qty:", bp["batchNo"], ln["materialCode"], "->", e)
-        cmd_post = H("cmd_post")
-        if cmd_post:
-            import argparse; step("post", lambda: cmd_post(argparse.Namespace(wait=60)))
-        else:
-            step("post", lambda: click(w, title_re=r"^Post$|.*Post.*"))
-        rd_all = H("read_pmr_numbers")   # should return per-batch PMR numbers after Post
-        nums = rd_all(w, len(batches)) if rd_all else [None] * len(batches)
-        return {bp["batchNo"]: (nums[i] if i < len(nums) else None) for i, bp in enumerate(batches)}
+            n = int(bp["batchNo"])
+            step(f"b{n} open PMR form",    open_pmr_form)
+            step(f"b{n} pending job",      lambda: pick_pending(job["docName"]))
+            step(f"b{n} link info",        lambda: link_info(stages))
+            step(f"b{n} batch allocation", lambda: batch_allocation(n))
+            step(f"b{n} actual job size",  lambda: set_edit(by_aid(win(refresh=True), "586228", "Edit")[0], 1))
+            no = doc_number(); log(f"  b{n} doc no:", no)
+            if NOPOST:
+                log("  NOPOST: PMR filled, stopping before Post"); out[bp["batchNo"]] = None; return out
+            step(f"b{n} post", post_doc)
+            out[bp["batchNo"]] = no or None
+        return out
 
     for job in req["jobs"]:
+        if PMR_ONLY:
+            jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": "(existing)"}); continue
         try:
             job_no = create_job(job)
             jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": job_no})

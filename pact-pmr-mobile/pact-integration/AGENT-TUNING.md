@@ -304,7 +304,30 @@ Select All → per-batch Gms → Post → read PMR numbers).
 7. **Save** *(discovered: Button auto_id `Save`; confirm vs `PSave`)*.
 8. Read the created doc number → return it (`read_doc_no`).
 
-### `post_pmr(job, bp)` — one batch PMR
+### `post_pmr(job, bp)` — one batch PMR — DETAILED from the recording (2026-11-20)
+Source: `Downloads\job Recording\Recording_20261114_1405.mht`, steps 41–111 (ALOO SABJI (1 KG)
+15-11-2026 4BATCH, posted as Batch 1 then Batch 2; screenshots survive for steps 87–111).
+One PMR document = ONE batch. Per batch:
+1. Open a new **Production Material Request** document (tab `PACT.VIEWMODEL.AddEditDocumentViewModel`).
+   Recording: Flows (text) in the DB View tab → double-click → the PMR form opens. TUNE how to reach it.
+2. Header right side: **Link = "Jobs"** (combo, default), **Pending List [Open]** → a `Dialog` with a
+   `SearchDocument` list of pending jobs → click the job's docName (`ALOO SABJI (1 KG) 15-11-2026 4BATCH`)
+   → confirm (keyboard).
+3. **Link Info** dialog (`Dialog` > `Link`): Boms = the product, **Stages = Stage 1**,
+   **Remaining Qty = 1** (one batch; Quantity shows the job's 4) → **Select All** checkbox → the lower grid
+   fills with Stage-1 lines scaled to one batch (e.g. Water 307,200 → 76,800 Gms).
+   Then **Stages = Stage 2**, Remaining Qty = 1, **Select All** (skip for stage-1-only pack BOMs).
+   → **Ok** (✓ button bottom-centre; Close ✗ beside it). Buttons "Select All Stages / Select All Boms" exist too.
+4. Back on the form the lines grid is filled (Stages / Item Group / Product Code / Product Name / Units /
+   Qty / UnitPrice / Value / Warehouse). Extra Fields: Productionorder = the job (auto), Production Date
+   (auto from job), JOB Size (auto, e.g. 4), Location = Factory.
+   - **Batch Allocation \*** = `Batch <n>` — a Name/Code lookup GRID (Batch 1…28, Count 28; NOT sorted
+     numerically: … Batch 19, Batch 2 …) → likely the same edit-child DOWN-scan as the Group combo.
+   - **Actual Job Size \*** = 1 → Executed Job Size becomes 1, Balance = JOB Size − executed.
+5. **Post** (toolbar: New / Post / Delete / Post &…) → read the Doc No (e.g. `26-27/` + `9487`).
+Repeat for the next batch (Pending List again → same job → Remaining Qty 1 → Batch n+1).
+
+### `post_pmr(job, bp)` — original short draft
 1. **Pending List** → open `job['docName']` (in a Dialog).
 2. **Stage 1** → **Select All** *(checked-list: `txtCheckedlistboxSearch` + `btnFilter`
    + per-row CheckBox + a `Select All` checkbox)*.
