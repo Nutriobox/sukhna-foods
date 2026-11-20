@@ -271,27 +271,31 @@ def live_run(req):
         # {UP 250} was observed to kill subsequent {DOWN}.
         mouse.click(coords=(cr.left + 30, (cr.top + cr.bottom)//2)); _t.sleep(0.5)
         send_keys("{F4}"); _t.sleep(0.8)                   # OPEN the dropdown grid
-        send_keys("{UP 60}"); _t.sleep(0.5)                # move toward the top of the list
-        last = None; same = 0
-        for _ in range(300):
-            v = read_val()
-            if v and norm(v).startswith(dmy):
-                send_keys("{ENTER}"); _t.sleep(0.6)        # grid open -> ENTER commits highlighted row
-                got = read_val()
-                if got and norm(got).startswith(dmy):
-                    return got
-                send_keys("{TAB}"); _t.sleep(0.5)          # fallback: commit by leaving focus
-                got = read_val()
-                if got and norm(got).startswith(dmy):
-                    return got
-                raise RuntimeError(f"Group commit failed: edit={got!r}, wanted {dmy}")
-            if v == last:
-                same += 1
-                if same >= 8:                              # value stuck -> reached end of list
-                    break
-            else:
-                same = 0; last = v
-            send_keys("{DOWN}"); _t.sleep(0.12)
+        # CONFIRMED 2026-11-20: the form can open with a LATE group pre-selected (e.g. code 5642) while the
+        # wanted day (5557) sits >60 rows above it -- the old "{UP 60} then walk down" missed it. So walk
+        # UP one row at a time to the very top checking every row, then walk DOWN to the bottom.
+        def walk(key, limit):
+            last = None; same = 0
+            for _ in range(limit):
+                v = read_val()
+                if v and norm(v).startswith(dmy): return True
+                if v == last:
+                    same += 1
+                    if same >= 6: return False             # value stuck -> reached that end of the list
+                else:
+                    same = 0; last = v
+                send_keys(key); _t.sleep(0.12)
+            return False
+        if walk("{UP}", 400) or walk("{DOWN}", 400):
+            send_keys("{ENTER}"); _t.sleep(0.6)            # grid open -> ENTER commits highlighted row
+            got = read_val()
+            if got and norm(got).startswith(dmy):
+                return got
+            send_keys("{TAB}"); _t.sleep(0.5)              # fallback: commit by leaving focus
+            got = read_val()
+            if got and norm(got).startswith(dmy):
+                return got
+            raise RuntimeError(f"Group commit failed: edit={got!r}, wanted {dmy}")
         raise RuntimeError(f"Group '{dmy}' not in combo -- operator must pre-create the day's group")
 
     def save_form(w):
@@ -350,6 +354,42 @@ def live_run(req):
                             if (b.element_info.name or "").replace("&", "").strip().lower() == "no":
                                 log("  close prompt -> No"); b.click_input(); _t.sleep(0.8); return
                     except Exception: pass
+            # ...or an in-window prompt inside the PACT shell itself
+            try:
+                for b in find_named(win(refresh=True), "No", "Button"):
+                    if b.rectangle().width() > 0:
+                        log("  close prompt (in-window) -> No"); b.click_input(); _t.sleep(0.8); return
+            except Exception: pass
+        # 0) clean up whatever a previous run / a person left open (CONFIRMED 2026-11-21: a leftover
+        #    Link Info dialog / PMR drafts made every job fail with "Jobs list 'Add' not found").
+        send_keys("{ESC}{ESC}{ESC}"); _t.sleep(0.5)
+        w = win(refresh=True); wr = w.rectangle()
+        li = named("Link Info")
+        if li:                                                   # Link Info: Close sits right of Ok at the bottom
+            L = li[0].rectangle()
+            btns = [b for b in w.descendants(control_type="Button") if b.rectangle().width() > 0]
+            if btns:
+                cl = min(btns, key=lambda b: abs(b.rectangle().left - (L.left + 485)) + abs(b.rectangle().top - (L.top + 451)))
+                rc = cl.rectangle(); mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(1.0)
+                log("  closed leftover Link Info")
+            w = win(refresh=True); wr = w.rectangle()
+        back = named("Back", "Text")
+        if back and named("OK", "Text"):                         # leftover Pending List picker
+            back[0].click_input(); _t.sleep(1.0); log("  closed leftover Pending List")
+            w = win(refresh=True); wr = w.rectangle()
+        for _ in range(6):                                       # unsaved Production Material Request drafts
+            drafts = []
+            for t in named("PACT.VIEWMODEL.AddEditDocumentViewModel", "TabItem"):
+                try:
+                    if any((x.element_info.name or "").startswith("Production Materi") for x in t.descendants(control_type="Text")):
+                        drafts.append(t)
+                except Exception: pass
+            if not drafts: break
+            trc = drafts[0].rectangle()
+            xs = [b for b in named("X", "Button") if trc.left <= b.rectangle().left <= trc.right and trc.top - 5 <= b.rectangle().top <= trc.bottom]
+            if not xs: break
+            xs[0].click_input(); log("  closed a Production Material Request draft"); answer_no()
+            w = win(refresh=True); wr = w.rectangle()
         # 1) close stale Add Jobs tab(s)
         for _ in range(3):
             tabs = named("PACT.VIEWMODEL.AddCostCenterViewModel", "TabItem")
