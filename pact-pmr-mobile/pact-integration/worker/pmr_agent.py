@@ -182,8 +182,18 @@ def live_run(req):
     def typ(w, text, **kw):
         c = w.child_window(**kw).wait("visible enabled", timeout=12); c.set_focus()
         c.type_keys("^a{BACKSPACE}", set_foreground=True); c.type_keys(str(text), with_spaces=True, set_foreground=True)
+    # Progress for the app: the watcher copies pmr_progress.json into production_jobs.note while running.
+    # ~17 UI steps per job, ~7 per batch PMR (when PMR posting is armed).
+    _prog = {"done": 0, "total": max(1, (0 if PMR_ONLY else 17 * len(req["jobs"]))
+                                     + ((7 * len(req["pmrs"])) if (ARM_POST or NOPOST) else 0))}
+    def progress(label):
+        _prog["done"] += 1
+        pct = min(99, int(100 * _prog["done"] / _prog["total"]))
+        try:
+            json.dump({"pct": pct, "label": label}, open(os.path.join(HERE, "pmr_progress.json"), "w", encoding="utf-8"))
+        except Exception: pass
     def step(desc, fn):
-        try: fn(); log("  ok:", desc)
+        try: fn(); log("  ok:", desc); progress(desc)
         except Exception as e: log("  TUNE:", desc, "->", e); raise
 
     # --- coordinate helpers for the Output grid (custom-drawn, NOT UIA-addressable) ---

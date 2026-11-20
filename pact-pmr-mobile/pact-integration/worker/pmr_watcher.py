@@ -73,11 +73,27 @@ def read_result():
     except Exception:
         return None
 
-def run_agent():
-    if os.path.exists(RESULT_FILE):
-        os.remove(RESULT_FILE)
-    # The agent drives PACT from pmr_request.json and writes pmr_result.json.
-    subprocess.run([sys.executable, AGENT, REQ_FILE], cwd=HERE, timeout=60 * 30)
+PROGRESS_FILE = os.path.join(HERE, "pmr_progress.json")
+
+def run_agent(job_id=None):
+    for f in (RESULT_FILE, PROGRESS_FILE):
+        if os.path.exists(f):
+            os.remove(f)
+    # The agent drives PACT from pmr_request.json and writes pmr_result.json. While it runs, copy its
+    # pmr_progress.json into production_jobs.note as "progress:<pct>|<step>" so the app can show a %.
+    proc = subprocess.Popen([sys.executable, AGENT, REQ_FILE], cwd=HERE)
+    start, last = time.time(), None
+    while proc.poll() is None:
+        if time.time() - start > 60 * 60:
+            proc.kill(); break
+        try:
+            pr = json.load(open(PROGRESS_FILE, encoding="utf-8"))
+            note = "progress:%d|%s" % (int(pr.get("pct", 0)), str(pr.get("label", ""))[:120])
+            if note != last and job_id is not None:
+                sb("PATCH", f"production_jobs?id=eq.{job_id}", {"note": note}); last = note
+        except Exception:
+            pass
+        time.sleep(5)
 
 def process_one():
     row = claim_next()
@@ -87,7 +103,8 @@ def process_one():
     log(f"claimed production_jobs #{jid} ({row.get('group_name')})")
     try:
         json.dump(row["payload"], open(REQ_FILE, "w", encoding="utf-8"))
-        run_agent()
+        set_job(jid, "processing", note="progress:0|starting")
+        run_agent(jid)
         res = read_result()
         if not res:
             raise RuntimeError("agent produced no result")

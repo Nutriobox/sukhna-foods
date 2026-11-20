@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, ActivityIndicator } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { api, ProductionSubmission } from "../../src/api";
@@ -11,6 +11,12 @@ function StatusPill({ status }: { status: string }) {
       <Text style={{ color, fontSize: 11, fontWeight: "800" }}>{status.toUpperCase()}</Text>
     </View>
   );
+}
+
+// While PACT works on a submission the worker writes note = "progress:<pct>|<current step>".
+function parseProgress(note?: string): { pct: number; label: string } | null {
+  const m = /^progress:(\d+)\|(.*)$/.exec(note || "");
+  return m ? { pct: Math.min(100, Number(m[1])), label: m[2] } : null;
 }
 
 export default function Submitted() {
@@ -27,6 +33,13 @@ export default function Submitted() {
     finally { setLoading(false); setRefreshing(false); }
   }, []);
   useFocusEffect(useCallback(() => { setLoading(true); void load(); }, [load]));
+  // Auto-refresh every 5 s while anything is still queued / processing.
+  const busy = items.some((x) => x.status === "processing" || x.status === "queued");
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => { void load(); }, 5000);
+    return () => clearInterval(t);
+  }, [busy, load]);
 
   if (loading) return <View style={styles.center}><ActivityIndicator color={theme.brand} /></View>;
 
@@ -46,13 +59,21 @@ export default function Submitted() {
           for (const p of item.result?.pmrs || []) pmrNo[`${p.jobBomCode}#${p.batchNo}`] = p.pmrNo;
           const open = expanded[item.id];
           const postedJobs = (item.result?.jobs || []).filter((j) => j.jobNo).length;
+          const prog = item.status === "processing" ? parseProgress(item.note) : null;
           return (
             <View style={styles.group}>
               <TouchableOpacity style={styles.groupHead} onPress={() => setExpanded((e) => ({ ...e, [item.id]: !e[item.id] }))}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.groupName}>{item.group_name}</Text>
                   <Text style={styles.groupMeta}>{jobs.length} jobs · {(item.payload?.pmrs || []).length} PMRs · {postedJobs}/{jobs.length} posted</Text>
-                  {item.note ? <Text style={styles.note}>{item.note}</Text> : null}
+                  {prog ? (
+                    <View style={{ marginTop: 6 }}>
+                      <View style={styles.barTrack}><View style={[styles.barFill, { width: `${prog.pct}%` }]} /></View>
+                      <Text style={styles.progTxt}>{prog.pct}% · {prog.label}</Text>
+                    </View>
+                  ) : item.status === "queued" ? (
+                    <Text style={styles.progTxt}>Waiting for PACT…</Text>
+                  ) : item.note && !item.note.startsWith("progress:") ? <Text style={styles.note}>{item.note}</Text> : null}
                 </View>
                 <StatusPill status={item.status} />
                 <Text style={styles.chev}>{open ? "▾" : "▸"}</Text>
@@ -100,4 +121,7 @@ const styles = StyleSheet.create({
   pmrNo: { flex: 1, fontSize: 13, color: theme.muted },
   pmrLines: { fontSize: 12, color: theme.muted },
   pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, borderWidth: 1 },
+  barTrack: { height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: theme.accent },
+  progTxt: { fontSize: 11, color: theme.muted, marginTop: 3 },
 });
