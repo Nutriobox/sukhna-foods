@@ -59,13 +59,14 @@ export default function Submitted() {
           for (const p of item.result?.pmrs || []) pmrNo[`${p.jobBomCode}#${p.batchNo}`] = p.pmrNo;
           const open = expanded[item.id];
           const postedJobs = (item.result?.jobs || []).filter((j) => j.jobNo).length;
+          const postedPmrs = (item.result?.pmrs || []).filter((p) => p.pmrNo && !String(p.pmrNo).startsWith("unconfirmed")).length;
           const prog = item.status === "processing" ? parseProgress(item.note) : null;
           return (
             <View style={styles.group}>
               <TouchableOpacity style={styles.groupHead} onPress={() => setExpanded((e) => ({ ...e, [item.id]: !e[item.id] }))}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.groupName}>{item.group_name}</Text>
-                  <Text style={styles.groupMeta}>{jobs.length} jobs · {(item.payload?.pmrs || []).length} PMRs · {postedJobs}/{jobs.length} posted</Text>
+                  <Text style={styles.groupMeta}>Jobs {postedJobs}/{jobs.length} · PMRs {postedPmrs}/{(item.payload?.pmrs || []).length} posted</Text>
                   {prog ? (
                     <View style={{ marginTop: 6 }}>
                       <View style={styles.barTrack}><View style={[styles.barFill, { width: `${prog.pct}%` }]} /></View>

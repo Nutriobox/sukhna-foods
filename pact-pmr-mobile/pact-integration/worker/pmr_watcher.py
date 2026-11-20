@@ -109,6 +109,13 @@ def process_one():
         if not res:
             raise RuntimeError("agent produced no result")
         status = res.get("status", "error")
+        if status == "retry":
+            # PACT desktop locked/disconnected: not a real failure. Put it back without using up an attempt
+            # and wait a minute before trying again (the agent's ledger keeps finished items from repeating).
+            sb("PATCH", f"production_jobs?id=eq.{jid}", {"status": "queued", "attempts": max(0, (row.get("attempts") or 1) - 1),
+                                                         "note": res.get("note", "waiting for PACT desktop")})
+            log(f"#{jid} -> retry later (desktop locked)"); time.sleep(60)
+            return True
         # posted (all), partial (some), or error
         final = "posted" if status == "ok" else ("partial" if status == "partial" else "error")
         set_job(jid, final, result=res, note=res.get("note", ""))

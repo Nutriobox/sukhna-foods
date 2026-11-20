@@ -42,6 +42,27 @@ ARM_POST = os.path.exists(os.path.join(HERE, "ARM_PMR_POST"))
 
 def log(*a): print(datetime.datetime.now().isoformat(timespec="seconds"), "[pmr_agent]", *a, flush=True)
 
+# Retry safety: every Job / PMR the agent creates in PACT is recorded here the moment it is saved, keyed
+# by the job's docName. A re-run of the same submission (watcher retry, re-queue, app resubmit) skips what
+# is already in the ledger, so nothing is ever created twice.
+LEDGER_FILE = os.path.join(HERE, "pmr_ledger.json")
+def ledger_load():
+    try: return json.load(open(LEDGER_FILE, encoding="utf-8"))
+    except Exception: return {}
+def ledger_put(doc_name, key, value):
+    led = ledger_load(); ent = led.setdefault(doc_name, {})
+    if key == "job": ent["jobNo"] = value
+    else: ent.setdefault("pmrs", {})[str(key)] = value
+    json.dump(led, open(LEDGER_FILE, "w", encoding="utf-8"), indent=1)
+
+class DesktopLocked(Exception):
+    """The Windows session is locked / disconnected: pywinauto cannot click. Retry later, don't fail."""
+def desktop_active():
+    import ctypes
+    h = ctypes.windll.user32.OpenInputDesktop(0, False, 0x0100)     # DESKTOP_SWITCHDESKTOP
+    if not h: return False
+    ctypes.windll.user32.CloseDesktop(h); return True
+
 def write_result(status, jobs, pmrs, note=""):
     json.dump({"status": status, "jobs": jobs, "pmrs": pmrs, "note": note},
               open(RESULT_FILE, "w", encoding="utf-8"))
@@ -194,7 +215,11 @@ def live_run(req):
         except Exception: pass
     def step(desc, fn):
         try: fn(); log("  ok:", desc); progress(desc)
-        except Exception as e: log("  TUNE:", desc, "->", e); raise
+        except Exception as e:
+            log("  TUNE:", desc, "->", e)
+            if "no active desktop" in str(e).lower() or not desktop_active():
+                raise DesktopLocked(str(e))
+            raise
 
     # --- coordinate helpers for the Output grid (custom-drawn, NOT UIA-addressable) ---
     # Cells are driven by window-relative fractions of the maximized window (confirmed
@@ -309,6 +334,28 @@ def live_run(req):
                 return got
             raise RuntimeError(f"Group commit failed: edit={got!r}, wanted {dmy}")
         raise RuntimeError(f"Group '{dmy}' not in combo -- operator must pre-create the day's group")
+
+    def saved_banner(timeout=12):
+        """Read PACT's green 'Saved as ...' toast. CONFIRMED on the box: Job -> "Saved as 'A003245'",
+        PMR -> "Saved as PMR-26-27/9727 [Posted]". Returns (number, full_text) or (None, '')."""
+        end = _t.time() + timeout
+        while _t.time() < end:
+            try:
+                w = win(refresh=True); texts = []
+                for d in w.descendants(control_type="Text"):
+                    try:
+                        nm = (d.element_info.name or "").strip()
+                        if nm: texts.append((d.rectangle(), nm))
+                    except Exception: pass
+                for rc, nm in texts:
+                    if nm.lower().startswith("saved"):
+                        row = sorted([(r.left, t) for r, t in texts if abs(r.top - rc.top) <= 8 and rc.left <= r.left <= rc.left + 700])
+                        full = " ".join(t for _, t in row)
+                        m = re.search(r"saved\s*as\s*'?([A-Za-z0-9][A-Za-z0-9/\-]*)", full, re.I)
+                        if m: return m.group(1), full
+            except Exception: pass
+            _t.sleep(0.7)
+        return None, ""
 
     def save_form(w):
         """Click the Add Jobs TOP-toolbar Save. CONFIRMED on the box 2026-11-17: the toolbar
@@ -510,12 +557,9 @@ def live_run(req):
         # auto_id='Save', name='Save'. Inactive tabs' Save buttons are off-screen, so the
         # visible-filter picks the active Add Jobs form's one.
         step("Save",             lambda: save_form(w))                                 # topmost toolbar Save label
-        rd = H("read_doc_no")
-        val = None
-        if rd:
-            try: val = rd(w)
-            except Exception as e: log("  read_doc_no failed:", e)
-        return val or job["docName"]                                                   # fallback so a save isn't mis-flagged
+        no, full = saved_banner(12)
+        log("  saved banner:", repr(full))
+        return no or job["docName"]                                                    # fallback so a save isn't mis-flagged
 
     # ---------------- PMR (Production Material Request) -- one PMR document per batch ----------------
     # Flow from the operator's steps recording (Recording_20261114_1405.mht, steps 41-111) and the
@@ -551,9 +595,60 @@ def live_run(req):
         rc = e.rectangle(); mouse.click(coords=((rc.left + rc.right)//2, (rc.top + rc.bottom)//2)); _t.sleep(0.3)
         send_keys("^a{BACKSPACE}"); send_keys(str(val)); _t.sleep(0.2); send_keys("{TAB}"); _t.sleep(0.6)
 
-    def open_pmr_form():
+    def answer_no_prompt():
+        main = win(refresh=True).handle
+        for _ in range(4):
+            _t.sleep(0.5)
+            for top in Desktop(backend="uia").windows():
+                try:
+                    if top.handle == main: continue
+                    for b in top.descendants(control_type="Button"):
+                        if (b.element_info.name or "").replace("&", "").strip().lower() == "no":
+                            log("  close prompt -> No"); b.click_input(); _t.sleep(0.8); return
+                except Exception: pass
+        try:
+            for b in find_named(win(refresh=True), "No", "Button"):
+                if b.rectangle().width() > 0:
+                    log("  close prompt (in-window) -> No"); b.click_input(); _t.sleep(0.8); return
+        except Exception: pass
+
+    def cleanup_pmr_leftovers():
+        """Close whatever a failed PMR attempt left open: the Pending-List 'Search' window, 'Link Info',
+        and unsaved Production Material Request draft tabs (save prompt -> No). An abandoned draft can
+        hold a batch (CONFIRMED 2026-11-20: Batch 1 vanished for a job after failed attempts)."""
+        send_keys("{ESC}{ESC}"); _t.sleep(0.5)
         w = win(refresh=True)
-        send_keys("{ESC}"); _t.sleep(0.3)
+        ds = onscreen_named(w, "Detailed Search")
+        if ds:
+            cl = [d for d in onscreen_named(w, "Close") if d.element_info.control_type == "Text"]
+            if cl:
+                r = min(cl, key=lambda d: abs(d.rectangle().top - ds[0].rectangle().top)).rectangle()
+                mouse.click(coords=((r.left + r.right)//2, r.top - 14)); _t.sleep(1.2); log("  closed leftover Search window")
+        w = win(refresh=True)
+        li = onscreen_named(w, "Link Info")
+        if li:
+            L = li[0].rectangle()
+            btns = [b for b in w.descendants(control_type="Button") if b.rectangle().width() > 0]
+            if btns:
+                cl = nearest(btns, L.left + 485, L.top + 451)
+                r = cl.rectangle(); mouse.click(coords=((r.left + r.right)//2, (r.top + r.bottom)//2)); _t.sleep(1.0)
+                log("  closed leftover Link Info")
+        for _ in range(6):
+            w = win(refresh=True); drafts = []
+            for t in onscreen_named(w, "PACT.VIEWMODEL.AddEditDocumentViewModel", "TabItem"):
+                try:
+                    if any((x.element_info.name or "").startswith("Production Materi") for x in t.descendants(control_type="Text")):
+                        drafts.append(t)
+                except Exception: pass
+            if not drafts: break
+            trc = drafts[0].rectangle()
+            xs = [b for b in onscreen_named(w, "X", "Button") if trc.left <= b.rectangle().left <= trc.right and trc.top - 5 <= b.rectangle().top <= trc.bottom]
+            if not xs: break
+            xs[0].click_input(); log("  closed a Production Material Request draft"); answer_no_prompt()
+
+    def open_pmr_form():
+        cleanup_pmr_leftovers()
+        w = win(refresh=True)
         p = [d for d in onscreen_named(w, "PRODUCTION") if d.rectangle().height() < 40]
         if not p: raise RuntimeError("PRODUCTION ribbon tab not found")
         p[-1].click_input(); _t.sleep(1.0)
@@ -673,7 +768,9 @@ def live_run(req):
             hit = visible()
             if hit: return pick(hit)
             if find_named(win(refresh=True), "Batch 1"): break   # list is open, wanted batch further down
+        deadline = _t.time() + 120                           # never search for more than ~2 min
         for wheel in [-3] * 10 + [3] * 20:                    # down, then back up
+            if _t.time() > deadline: break
             mouse.scroll(coords=(lx, ly), wheel_dist=wheel); _t.sleep(0.5)
             hit = visible()
             if hit: return pick(hit)
@@ -689,7 +786,10 @@ def live_run(req):
         lab = [d for d in onscreen_named(win(refresh=True), "Post") if d.element_info.control_type == "Text"]
         if not lab: raise RuntimeError("toolbar 'Post' not found")
         top = min(lab, key=lambda d: d.rectangle().top).rectangle()
-        mouse.click(coords=((top.left + top.right)//2, top.top - 12)); _t.sleep(3.0)
+        mouse.click(coords=((top.left + top.right)//2, top.top - 12)); _t.sleep(1.5)
+        no, full = saved_banner(15)
+        log("  post banner:", repr(full))
+        return no
 
     def post_pmr_doc(job, batches):
         """One PMR per batch: new PMR form -> Pending List -> job -> Link Info (Remaining Qty 1,
@@ -699,8 +799,22 @@ def live_run(req):
         log("post_pmr_doc:", job["docName"], f"({len(batches)} batches)")
         stages = ["Stage 1"] + (["Stage 2"] if any(l["stage"] == 2 for b in batches for l in b["lines"]) else [])
         out = {}
+        done = ledger_load().get(job["docName"], {}).get("pmrs", {})
         for bp in batches:
             n = int(bp["batchNo"])
+            if str(n) in done:
+                log(f"  b{n} already posted earlier ->", done[str(n)]); out[bp["batchNo"]] = done[str(n)]; continue
+            try:
+                out[bp["batchNo"]] = post_one_batch(job, n, stages)
+            except DesktopLocked: raise
+            except Exception:
+                try: cleanup_pmr_leftovers()             # never leave a half-filled draft holding the batch
+                except Exception: pass
+                raise
+            if NOPOST: return out
+        return out
+
+    def post_one_batch(job, n, stages):
             step(f"b{n} open PMR form",    open_pmr_form)
             step(f"b{n} pending job",      lambda: pick_pending(job["docName"]))
             step(f"b{n} link info",        lambda: link_info(stages))
@@ -710,17 +824,33 @@ def live_run(req):
             step(f"b{n} executed job size", lambda: set_edit(by_aid(win(refresh=True), "586229", "Edit")[0], 1))
             no = doc_number(); log(f"  b{n} doc no:", no)
             if NOPOST:
-                log("  NOPOST: PMR filled, stopping before Post"); out[bp["batchNo"]] = None; return out
-            step(f"b{n} post", post_doc)
-            out[bp["batchNo"]] = no or None
-        return out
+                log("  NOPOST: PMR filled, stopping before Post"); return None
+            res = {}
+            step(f"b{n} post", lambda: res.setdefault("no", post_doc()))
+            pmr_no = res.get("no")
+            if not pmr_no:
+                # Post was clicked but PACT showed no 'Saved as' toast: record it as UNCONFIRMED so a retry
+                # never posts it a second time; a person checks PACT.
+                pmr_no = "unconfirmed (doc %s) - check PACT" % no
+            ledger_put(job["docName"], n, pmr_no)
+            return pmr_no
 
+    if not desktop_active():
+        write_result("retry", [], [], note="PACT desktop is locked/disconnected - will retry"); return
+    led = ledger_load()
     for job in req["jobs"]:
         if PMR_ONLY:
             jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": "(existing)"}); continue
+        prev = led.get(job["docName"], {}).get("jobNo")
+        if prev:
+            log("create_job: already created earlier ->", prev, "|", job["docName"])
+            jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": prev}); continue
         try:
             job_no = create_job(job)
+            if job_no: ledger_put(job["docName"], "job", job_no)
             jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": job_no})
+        except DesktopLocked:
+            write_result("retry", jobs_out, [], note="PACT desktop locked mid-run - will retry (finished items are kept)"); return
         except Exception as e:
             errors.append(f"job {job['docName']}: {e}")
             jobs_out.append({"bomCode": job["bomCode"], "docName": job["docName"], "jobNo": None})
@@ -743,6 +873,8 @@ def live_run(req):
         batches = sorted(batches, key=lambda b: b["batchNo"])
         try:
             num_map = post_pmr_doc(job, batches)
+        except DesktopLocked:
+            write_result("retry", jobs_out, pmrs_out, note="PACT desktop locked mid-run - will retry (finished items are kept)"); return
         except Exception as e:
             errors.append(f"pmr {job_code}: {e}")
             num_map = {b["batchNo"]: None for b in batches}
@@ -751,6 +883,9 @@ def live_run(req):
         if NOPOST:
             log("NOPOST: stopping after the first job's PMR"); break
 
+    for x in pmrs_out:
+        if str(x.get("pmrNo") or "").startswith("unconfirmed"):
+            errors.append(f"pmr {x['jobBomCode']} batch {x['batchNo']}: Post not confirmed - check PACT")
     posted = [x for x in jobs_out if x["jobNo"]] and all(x["pmrNo"] for x in pmrs_out)
     status = "ok" if posted and not errors else ("partial" if (any(x["jobNo"] for x in jobs_out) or any(x["pmrNo"] for x in pmrs_out)) else "error")
     write_result(status, jobs_out, pmrs_out, note=" | ".join(errors)[:900])
