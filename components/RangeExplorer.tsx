@@ -53,10 +53,10 @@ function RecipeChip({ name, veg }: { name: string; veg: boolean }) {
   return (
     <li
       className={`inline-flex items-center rounded-full font-bold text-white leading-none ${veg ? "bg-veg" : "bg-orange"}`}
-      style={{ paddingInline: fl(16, 11), height: fl(34, 26), fontSize: fl(15, 11), gap: fl(7, 5) }}
+      style={{ paddingInline: fl(20, 13), height: fl(38, 30), fontSize: fl(16, 12), gap: fl(8, 6) }}
     >
       {!veg && (
-        <span aria-hidden style={{ fontSize: fl(11, 8), lineHeight: 1 }}>▲</span>
+        <span aria-hidden style={{ fontSize: fl(13, 9), lineHeight: 1 }}>▲</span>
       )}
       <span>
         <span className="sr-only">{veg ? "Vegetarian: " : "Non-vegetarian: "}</span>
@@ -72,8 +72,8 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
   return (
     <article
       id={cat.slug}
-      className={`grid scroll-mt-28 bg-white ${flip ? "lg:grid-cols-[1fr_0.874fr] lg:[&>*:first-child]:order-2" : "lg:grid-cols-[0.874fr_1fr]"}`}
-      style={{ minHeight: fl(537, 300), columnGap: fl(107, 24) }}
+      className={`grid scroll-mt-28 bg-white ${flip ? "lg:grid-cols-[1fr_0.8fr] lg:[&>*:first-child]:order-2" : "lg:grid-cols-[0.8fr_1fr]"}`}
+      style={{ minHeight: fl(537, 300) }}
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-cream-100 lg:aspect-auto">
         {cat.video ? (
@@ -89,26 +89,26 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
         )}
       </div>
 
-      <div className="flex flex-col justify-center" style={{ paddingBlock: fl(40, 24), gap: fl(20, 12) }}>
-        <div className="flex flex-wrap items-baseline" style={{ gap: fl(20, 10) }}>
-          <h3 className="flex items-baseline font-medium tracking-tight text-ink" style={{ fontSize: fl(40, 24), gap: fl(14, 8) }}>
-            <span className="font-semibold">{cat.n}</span>
+      <div className="flex flex-col justify-center" style={{ paddingBlock: fl(40, 24), paddingInline: fl(100, 24), gap: fl(22, 12) }}>
+        <div className="flex flex-wrap items-baseline" style={{ gap: fl(22, 10) }}>
+          <h3 className="flex items-baseline font-normal tracking-tight text-ink" style={{ fontSize: fl(46, 26), gap: fl(24, 12) }}>
+            <span className="font-bold">{cat.n}</span>
             <span>{cat.name}</span>
           </h3>
-          <p className="font-semibold uppercase tracking-[0.14em] text-ink-mute" style={{ fontSize: fl(14, 10) }}>
+          <p className="font-semibold uppercase tracking-[0.14em] text-ink-mute" style={{ fontSize: fl(16, 11) }}>
             {[cat.veg && "Veg", cat.nonVeg && "Non-Veg"].filter(Boolean).join(".  ")}{cat.veg && cat.nonVeg ? "." : ""}
           </p>
         </div>
 
-        <p className="text-ink-soft" style={{ fontSize: fl(17, 13), lineHeight: 1.5, maxWidth: fl(660, 520) }}>
+        <p className="text-ink-soft" style={{ fontSize: fl(18, 14), lineHeight: 1.5, maxWidth: fl(680, 520) }}>
           {cat.body}
         </p>
 
         <div>
-          <p className="font-bold uppercase tracking-[0.08em] text-ink" style={{ fontSize: fl(14, 10) }}>
+          <p className="font-bold uppercase tracking-[0.08em] text-ink" style={{ fontSize: fl(16, 11) }}>
             Signature Recipes <span className="font-normal">—</span> A Taste of the Range
           </p>
-          <ul className="flex flex-wrap" style={{ gap: fl(10, 6), marginTop: fl(12, 8) }}>
+          <ul className="flex flex-wrap" style={{ gap: fl(12, 7), marginTop: fl(14, 8) }}>
             {recipes.map((r) => (
               <RecipeChip key={r.name} name={r.name} veg={r.veg} />
             ))}
@@ -118,10 +118,10 @@ function Row({ cat, index, diet }: { cat: RangeCategory; index: number; diet: Di
         <Link
           href={`/contact?topic=custom&range=${cat.slug}`}
           className="font-semibold text-orange hover:text-orange-700"
-          style={{ fontSize: fl(16, 12) }}
+          style={{ fontSize: fl(17, 13) }}
         >
           Customise your recipe.
-          <span className="mt-1 block font-normal text-ink-mute" style={{ fontSize: fl(12, 10) }}>
+          <span className="mt-1 block font-normal text-ink-mute" style={{ fontSize: fl(13, 11) }}>
             (non-veg,&nbsp; veg)
           </span>
         </Link>
@@ -158,7 +158,7 @@ export function RangeExplorer() {
             <li key={cat.slug} className="snap-start shrink-0">
               <a href={`#${cat.slug}`} className="group flex flex-col items-center text-center" style={{ width: fl(120, 84), gap: fl(14, 8) }}>
                 <span className="relative grid place-items-center transition-transform duration-300 ease-smooth group-hover:-translate-y-1" style={{ width: fl(120, 84), height: fl(132, 92) }}>
-                  <Image src={cat.thumb} alt="" width={360} height={360} className="food-shadow h-full w-full object-contain" sizes="120px" />
+                  <Image src={cat.thumb} alt="" width={264} height={292} className="h-full w-full object-contain" sizes="120px" />
                 </span>
                 <span className="whitespace-nowrap font-bold uppercase leading-tight tracking-[0.08em] text-ink" style={{ fontSize: fl(19, 12) }}>{cat.label}</span>
               </a>

@@ -15,21 +15,14 @@ export function CustomKitchen() {
         <h2
           id="custom-title"
           className="mx-auto font-normal tracking-tight"
-          style={{ marginTop: fl(28, 16), maxWidth: fl(1000, 680), fontSize: fl(60, 26), lineHeight: 1.12 }}
+          style={{ marginTop: fl(36, 18), maxWidth: fl(1100, 700), fontSize: fl(60, 26), lineHeight: 1.12 }}
         >
-          Recipes developed around your brand, your menu and your customers.
+          Our R&amp;D team develops recipes that fit your brand, your menu, and your
+          customers.
         </h2>
-        <p
-          className="mx-auto leading-relaxed text-white/70"
-          style={{ marginTop: fl(28, 16), maxWidth: fl(620, 460), fontSize: fl(17, 14) }}
-        >
-          Private label or a bespoke SKU: our culinary and research team develops the
-          recipe to your specification, then our lines produce it in frozen, chiller or
-          M.A.P. formats.
-        </p>
-        <div style={{ marginTop: fl(44, 28) }}>
+        <div style={{ marginTop: fl(48, 28) }}>
           <PillButton href="/contact?topic=custom" tone="outline">
-            Discuss your requirements
+            Build Your Recipe With Us!
           </PillButton>
         </div>
       </Reveal>

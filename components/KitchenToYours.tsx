@@ -21,10 +21,31 @@ function Card({ item, hidden = false }: { item: Featured; hidden?: boolean }) {
         className="relative overflow-hidden bg-cream-100 transition-shadow duration-500 group-hover:shadow-[0_30px_60px_rgba(60,40,20,0.22)]"
         style={{ aspectRatio: "331 / 413", borderRadius: fl(28, 16) }}
       >
+        {/* Big name spread top-to-bottom behind the food, revealed on hover (matches the frame) */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 flex flex-col overflow-hidden text-center opacity-0 transition-opacity duration-500 ease-smooth group-hover:opacity-100 group-focus-visible:opacity-100"
+          style={{
+            justifyContent: "space-between",
+            paddingBlock: fl(20, 12),
+            paddingInline: fl(6, 4),
+          }}
+        >
+          {(item.name.split(" ").length > 1 ? item.name.split(" ") : [item.name, item.name]).map((word, i) => (
+            <span
+              key={i}
+              className="block w-full font-extrabold uppercase leading-none text-orange"
+              style={{ fontSize: fl(72, 40), letterSpacing: "-0.03em" }}
+            >
+              {word}
+            </span>
+          ))}
+        </div>
+
         {item.tile ? (
-          <Image src={item.image} alt="" fill sizes="(min-width: 1024px) 331px, 240px" className="object-cover" />
+          <Image src={item.image} alt="" fill sizes="(min-width: 1024px) 331px, 240px" className="relative z-10 object-cover" />
         ) : (
-          <div className="absolute inset-0 grid place-items-center" style={{ padding: fl(30, 16) }}>
+          <div className="absolute inset-0 z-10 grid place-items-center" style={{ padding: fl(30, 16) }}>
             <Image src={item.image} alt="" width={600} height={600} className="food-shadow h-auto w-full object-contain" sizes="331px" />
           </div>
         )}
@@ -51,8 +72,8 @@ export function KitchenToYours() {
         </div>
       </Reveal>
 
-      <div className="group/strip relative" style={{ marginTop: fl(60, 32), paddingBlock: fl(30, 16) }}>
-        <div className="overflow-hidden motion-reduce:hidden">
+      <div className="group/strip relative" style={{ marginTop: fl(60, 32) }}>
+        <div className="overflow-hidden motion-reduce:hidden" style={{ paddingBlock: fl(64, 32) }}>
           <div
             className="flex w-max animate-marquee group-focus-within/strip:[animation-play-state:paused] group-hover/strip:[animation-play-state:paused]"
             style={{ gap: fl(52, 24), paddingInline: fl(26, 12) }}
