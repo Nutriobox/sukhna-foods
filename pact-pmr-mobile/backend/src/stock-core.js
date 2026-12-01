@@ -96,6 +96,63 @@ function reportRows(entries, date) {
     });
 }
 
+// ---- Validation (admin-controlled FIFO + near-expiry) ----
+
+const DEFAULT_CONFIG = {
+  masterOn: true,
+  enforceFifo: true,
+  blockNearExpiry: true,
+  nearExpiryDays: EXPIRY_MARGIN_DAYS,
+};
+
+function effectiveRules(cfg) {
+  return {
+    fifo: cfg.masterOn && cfg.enforceFifo,
+    nearExpiry: cfg.masterOn && cfg.blockNearExpiry,
+    days: Math.max(0, cfg.nearExpiryDays),
+  };
+}
+
+function isNearExpiry(batch, todayIso, days) {
+  if (!batch.expiry) return false;
+  return batch.expiry < addDays(todayIso, days);
+}
+
+function remainingQty(batch, scans) {
+  const used = scans.filter((s) => s.batchCode === batch.batchCode).reduce((n, s) => n + s.qty, 0);
+  return +(batch.availableQty - used).toFixed(3);
+}
+
+function issuableBatches(all, materialCode, todayIso, cfg) {
+  const eff = effectiveRules(cfg);
+  let list = all.filter((b) => b.materialCode === materialCode && b.availableQty > 0);
+  if (eff.nearExpiry) list = list.filter((b) => !isNearExpiry(b, todayIso, eff.days));
+  return list.sort((a, b) =>
+    eff.fifo
+      ? (a.receivedAt || "").localeCompare(b.receivedAt || "") || (a.expiry || "9999").localeCompare(b.expiry || "9999")
+      : (a.expiry || "9999").localeCompare(b.expiry || "9999") || (a.receivedAt || "").localeCompare(b.receivedAt || ""));
+}
+
+function nextAllowedBatch(all, materialCode, todayIso, cfg, scans) {
+  if (!effectiveRules(cfg).fifo) return null;
+  for (const b of issuableBatches(all, materialCode, todayIso, cfg)) {
+    if (remainingQty(b, scans) > 0) return b.batchCode;
+  }
+  return null;
+}
+
+function validateIssueScan(batch, ctx) {
+  const eff = effectiveRules(ctx.cfg);
+  if (eff.nearExpiry && isNearExpiry(batch, ctx.todayIso, eff.days))
+    return { ok: false, reason: `${batch.batchCode} expires ${batch.expiry} — within the ${eff.days}-day limit, so it can't be issued.` };
+  if (eff.fifo) {
+    const allowed = nextAllowedBatch(ctx.all, ctx.materialCode, ctx.todayIso, ctx.cfg, ctx.scans);
+    if (allowed && batch.batchCode !== allowed)
+      return { ok: false, reason: `FIFO: issue ${allowed} first (received earlier).` };
+  }
+  return { ok: true };
+}
+
 function formatChallanNo(seq, todayIso = new Date().toISOString().slice(0, 10)) {
   const y = Number(todayIso.slice(0, 4));
   const m = Number(todayIso.slice(5, 7));
@@ -107,4 +164,5 @@ function formatChallanNo(seq, todayIso = new Date().toISOString().slice(0, 10)) 
 module.exports = {
   EXPIRY_MARGIN_DAYS, addDays, isActiveBatch, activeBatches, scannedFor,
   issueLineViews, reorderIssueLines, canPostIssue, wipVariance, wipLineView, reportRows, formatChallanNo,
+  DEFAULT_CONFIG, effectiveRules, isNearExpiry, issuableBatches, nextAllowedBatch, validateIssueScan,
 };

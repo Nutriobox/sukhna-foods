@@ -42,9 +42,30 @@ export interface StockPmr {
 export interface BatchCode {
   materialCode: string;
   batchCode: string;         // the scannable barcode / lot code
+  receivedAt: string;        // yyyy-mm-dd the lot was received/booked in (drives FIFO)
   expiry: string;            // yyyy-mm-dd
   availableQty: number;
   uom: UOM;
+}
+
+// ---- Validation config (admin-controlled) ----
+
+/**
+ * Admin-controlled validation rules for Stock Issue. A rule is enforced only when
+ * BOTH `masterOn` and the rule's own flag are true. Non-admins never see or change this.
+ */
+export interface ValidationConfig {
+  masterOn: boolean;         // master switch over all rules
+  enforceFifo: boolean;      // issue oldest-received lot first; block out-of-order scans
+  blockNearExpiry: boolean;  // refuse to register a lot within `nearExpiryDays` of expiry
+  nearExpiryDays: number;    // shelf-life margin in days (a lot needs ≥ this many days left)
+}
+
+/** What the app learns about the current operator's access + the live config. */
+export interface ConfigResponse {
+  config: ValidationConfig;
+  isAdmin: boolean;
+  admins?: string[];         // only returned to admins
 }
 
 /** A single scan the operator has captured in the current Stock Issue session. */

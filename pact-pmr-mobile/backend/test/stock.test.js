@@ -86,6 +86,51 @@ test("reportRows build Ideal/Punched/Pending per job+batch for a date", () => {
   assert.equal(rows[1].pendingQty, 6);
 });
 
+// ---- validation (FIFO + near-expiry + config) ----
+
+const CFG = { masterOn: true, enforceFifo: true, blockNearExpiry: true, nearExpiryDays: 1 };
+// For material M: A oldest-received but expires last; B newest-received expires soon; C near-expiry.
+const LOTS = [
+  { materialCode: "M", batchCode: "A", receivedAt: "2026-09-01", expiry: "2027-03-01", availableQty: 50, uom: "KG" },
+  { materialCode: "M", batchCode: "B", receivedAt: "2026-11-20", expiry: "2026-12-15", availableQty: 20, uom: "KG" },
+  { materialCode: "M", batchCode: "C", receivedAt: "2026-06-01", expiry: "2026-12-07", availableQty: 10, uom: "KG" }, // near-expiry @ TODAY
+];
+
+test("effectiveRules: master off disables every rule", () => {
+  assert.deepEqual(core.effectiveRules({ ...CFG, masterOn: false }), { fifo: false, nearExpiry: false, days: 1 });
+  assert.deepEqual(core.effectiveRules(CFG), { fifo: true, nearExpiry: true, days: 1 });
+});
+
+test("isNearExpiry respects the day margin", () => {
+  assert.equal(core.isNearExpiry({ expiry: "2026-12-07" }, TODAY, 1), true);  // expires today
+  assert.equal(core.isNearExpiry({ expiry: "2026-12-08" }, TODAY, 1), false); // 1 day left
+  assert.equal(core.isNearExpiry({ expiry: "2026-12-20" }, TODAY, 1), false);
+});
+
+test("issuableBatches: FIFO orders by received, FEFO by expiry, near-expiry dropped", () => {
+  assert.deepEqual(core.issuableBatches(LOTS, "M", TODAY, CFG).map((b) => b.batchCode), ["A", "B"]); // FIFO, C dropped
+  assert.deepEqual(core.issuableBatches(LOTS, "M", TODAY, { ...CFG, enforceFifo: false }).map((b) => b.batchCode), ["B", "A"]); // FEFO
+  assert.deepEqual(core.issuableBatches(LOTS, "M", TODAY, { ...CFG, blockNearExpiry: false }).map((b) => b.batchCode), ["C", "A", "B"]); // C kept, FIFO
+});
+
+test("nextAllowedBatch: oldest first, null when FIFO off, skips consumed lot", () => {
+  assert.equal(core.nextAllowedBatch(LOTS, "M", TODAY, CFG, []), "A");
+  assert.equal(core.nextAllowedBatch(LOTS, "M", TODAY, { ...CFG, enforceFifo: false }, []), null);
+  // once all of A is scanned this session, B becomes the allowed lot
+  assert.equal(core.nextAllowedBatch(LOTS, "M", TODAY, CFG, [{ batchCode: "A", qty: 50, materialCode: "M", at: 1 }]), "B");
+});
+
+test("validateIssueScan blocks near-expiry and FIFO violations, allows the right lot", () => {
+  const ctx = { all: LOTS, materialCode: "M", todayIso: TODAY, cfg: CFG, scans: [] };
+  assert.equal(core.validateIssueScan(LOTS[2], ctx).ok, false); // C near-expiry
+  assert.match(core.validateIssueScan(LOTS[2], ctx).reason, /expires/);
+  assert.equal(core.validateIssueScan(LOTS[1], ctx).ok, false); // B out of FIFO order
+  assert.match(core.validateIssueScan(LOTS[1], ctx).reason, /FIFO/);
+  assert.equal(core.validateIssueScan(LOTS[0], ctx).ok, true);  // A allowed
+  // master off → anything goes
+  assert.equal(core.validateIssueScan(LOTS[2], { ...ctx, cfg: { ...CFG, masterOn: false } }).ok, true);
+});
+
 test("seed has the Dal Makhni 4-batch PMRs and a mix of active/expired lots", () => {
   const s = buildSeed(TODAY);
   const dm = s.pmrs.filter((p) => p.bomCode === "BOM000210");

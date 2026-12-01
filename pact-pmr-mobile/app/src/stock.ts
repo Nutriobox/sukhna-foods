@@ -5,9 +5,10 @@
 // to a bundled in-memory store so the whole flow is still demoable. Set the real base
 // with EXPO_PUBLIC_STOCK_API (or app.json extra.stockApi) when wiring to live PACT.
 import Constants from "expo-constants";
-import { activeBatches, formatChallanNo, addDays } from "./stock-core";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { formatChallanNo, addDays, DEFAULT_CONFIG } from "./stock-core";
 import { buildSeed, StockStore } from "./stock-seed";
-import type { StockPmr, BatchCode, WipBatch, StockEntry } from "../../shared/stock-types";
+import type { StockPmr, BatchCode, WipBatch, StockEntry, ValidationConfig, ConfigResponse } from "../../shared/stock-types";
 
 const STOCK_API: string =
   process.env.EXPO_PUBLIC_STOCK_API ||
@@ -19,7 +20,17 @@ const today = () => new Date().toISOString().slice(0, 10);
 // ---- offline fallback store (only built if the server is unreachable) ----
 let offline: StockStore | null = null;
 let offlineSeq = 5000;
-function store(): StockStore { return (offline ??= buildSeed(today())); }
+const OFFLINE_CFG_KEY = "stock:config";
+function store(): StockStore {
+  if (!offline) {
+    offline = buildSeed(today());
+    // Restore any admin-saved config on this device.
+    AsyncStorage.getItem(OFFLINE_CFG_KEY).then((v) => { if (v && offline) try { offline.config = JSON.parse(v); } catch {} }).catch(() => {});
+  }
+  return offline;
+}
+const isAdminOf = (s: StockStore, operator?: string) =>
+  !!operator && s.admins.map((a) => a.toLowerCase()).includes(operator.trim().toLowerCase());
 
 async function tryFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const ctrl = new AbortController();
@@ -59,11 +70,39 @@ export const stockApi = {
     }
   },
 
+  // All lots for a material with availableQty > 0 (receivedAt + expiry included).
+  // The FIFO / near-expiry rules are applied in the UI from the live config.
   getBatchCodes: async (material: string): Promise<BatchCode[]> => {
     try {
       return (await tryFetch<{ items: BatchCode[] }>(`/stock/batch-codes?material=${encodeURIComponent(material)}`)).items;
     } catch {
-      return activeBatches(store().batchCodes, material, today());
+      return store().batchCodes.filter((b) => b.materialCode === material && b.availableQty > 0);
+    }
+  },
+
+  getConfig: async (operator?: string): Promise<ConfigResponse> => {
+    try {
+      return await tryFetch<ConfigResponse>(`/stock/config?operator=${encodeURIComponent(operator || "")}`);
+    } catch {
+      const s = store();
+      const isAdmin = isAdminOf(s, operator);
+      return { config: s.config || DEFAULT_CONFIG, isAdmin, admins: isAdmin ? s.admins : undefined };
+    }
+  },
+
+  // Save config. Server (and the offline store) enforce admin — a non-admin is rejected.
+  setConfig: async (operator: string, config: ValidationConfig): Promise<{ ok: boolean; config?: ValidationConfig; error?: string }> => {
+    try {
+      const r = await tryFetch<{ ok: boolean; config: ValidationConfig }>("/stock/config", { method: "POST", body: JSON.stringify({ operator, config }) });
+      return { ok: true, config: r.config };
+    } catch (e) {
+      // A real server 403 (reachable, rejected) is NOT an offline case — surface it.
+      if (String((e as Error).message).includes("403")) return { ok: false, error: "Not authorised to change validations." };
+      const s = store();
+      if (!isAdminOf(s, operator)) return { ok: false, error: "Not authorised to change validations." };
+      s.config = { ...config };
+      try { await AsyncStorage.setItem(OFFLINE_CFG_KEY, JSON.stringify(s.config)); } catch {}
+      return { ok: true, config: s.config };
     }
   },
 

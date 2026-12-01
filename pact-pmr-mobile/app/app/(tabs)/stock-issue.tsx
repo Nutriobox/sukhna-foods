@@ -3,16 +3,37 @@ import {
   View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Modal, TextInput, Alert, ScrollView, RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { stockApi } from "../../src/stock";
 import { useSession } from "../../src/session";
 import { theme } from "../../src/theme";
 import { Button } from "../../src/ui";
 import { ScannerModal } from "../../src/BarcodeScanner";
-import { issueLineViews, reorderIssueLines, canPostIssue } from "../../src/stock-core";
-import type { StockPmr, BatchCode, ScanEntry, IssueLineView } from "../../../shared/stock-types";
+import {
+  issueLineViews, reorderIssueLines, canPostIssue, DEFAULT_CONFIG, effectiveRules,
+  issuableBatches, nextAllowedBatch, isNearExpiry, validateIssueScan,
+} from "../../src/stock-core";
+import type { StockPmr, BatchCode, ScanEntry, IssueLineView, ValidationConfig } from "../../../shared/stock-types";
+
+const todayIso = () => new Date().toISOString().slice(0, 10);
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/\.?0+$/, ""));
+
+function ValidationChip({ rules }: { rules: { fifo: boolean; nearExpiry: boolean; days: number } }) {
+  const on = rules.fifo || rules.nearExpiry;
+  const parts = [rules.fifo ? "FIFO" : null, rules.nearExpiry ? `Expiry −${rules.days}d` : null].filter(Boolean);
+  return (
+    <View style={[chipStyles.chip, { borderColor: on ? theme.brand : theme.muted, backgroundColor: (on ? theme.brand : theme.muted) + "14" }]}>
+      <Text style={[chipStyles.txt, { color: on ? theme.brand : theme.muted }]}>
+        {on ? `✓ Validations: ${parts.join(" · ")}` : "⚠︎ Validations OFF"}
+      </Text>
+    </View>
+  );
+}
+const chipStyles = StyleSheet.create({
+  chip: { alignSelf: "flex-start", borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, marginTop: 6 },
+  txt: { fontSize: 11, fontWeight: "800" },
+});
 
 export default function StockIssue() {
   const { operator } = useSession();
@@ -28,12 +49,18 @@ export default function StockIssue() {
   const [qtyText, setQtyText] = useState("");
   const [posting, setPosting] = useState(false);
   const [result, setResult] = useState<{ challanNo: string } | null>(null);
+  const [cfg, setCfg] = useState<ValidationConfig>(DEFAULT_CONFIG);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   const loadPmrs = useCallback(async () => {
     try { setPmrs(await stockApi.getPmrs()); } catch (e) { Alert.alert("Load failed", String((e as Error).message)); }
     finally { setLoading(false); setRefreshing(false); }
   }, []);
-  useFocusEffect(useCallback(() => { if (!sel) { setLoading(true); void loadPmrs(); } }, [loadPmrs, sel]));
+  const loadConfig = useCallback(async () => {
+    try { const r = await stockApi.getConfig(operator || undefined); setCfg(r.config); setIsAdmin(r.isAdmin); } catch {}
+  }, [operator]);
+  useFocusEffect(useCallback(() => { void loadConfig(); if (!sel) { setLoading(true); void loadPmrs(); } }, [loadPmrs, loadConfig, sel]));
+  const rules = effectiveRules(cfg);
 
   const selectPmr = async (p: StockPmr) => {
     setSel(p); setScans([]); setResult(null); setExpanded(null); setBatchMap({});
@@ -55,14 +82,21 @@ export default function StockIssue() {
     setQtyText(pending ? fmt(pending) : "");
   };
 
-  // Resolve a scanned code to one of THIS PMR's active batch codes, then ask the qty.
+  // Run the FIFO / near-expiry validations before letting a lot be issued.
+  const tryIssue = (materialCode: string, batch: BatchCode) => {
+    const check = validateIssueScan(batch, { all: batchMap[materialCode] || [], materialCode, todayIso: todayIso(), cfg, scans });
+    if (!check.ok) { Alert.alert("Blocked by validation", check.reason); return; }
+    openQty(materialCode, batch.batchCode);
+  };
+
+  // Resolve a scanned code to one of THIS PMR's batch lots, validate, then ask the qty.
   const onScan = (code: string) => {
     const norm = code.trim().toUpperCase();
     for (const [materialCode, list] of Object.entries(batchMap)) {
       const hit = list.find((b) => b.batchCode.toUpperCase() === norm);
-      if (hit) { setScannerOpen(false); openQty(materialCode, hit.batchCode); return; }
+      if (hit) { setScannerOpen(false); tryIssue(materialCode, hit); return; }
     }
-    Alert.alert("Not for this PMR", `Batch "${code}" is not an active batch code for any pending item on this PMR.`);
+    Alert.alert("Not for this PMR", `Batch "${code}" is not a stock lot for any pending item on this PMR.`);
   };
 
   const confirmQty = () => {
@@ -105,7 +139,19 @@ export default function StockIssue() {
           keyExtractor={(p) => `${p.bomCode}#${p.batchNo}`}
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadPmrs(); }} tintColor={theme.brand} />}
-          ListHeaderComponent={<Text style={styles.h1}>Pending PMRs · Stock Issue</Text>}
+          ListHeaderComponent={
+            <View style={styles.listHead}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.h1}>Pending PMRs · Stock Issue</Text>
+                <ValidationChip rules={rules} />
+              </View>
+              {isAdmin ? (
+                <TouchableOpacity style={styles.gear} onPress={() => router.push("/settings")}>
+                  <Text style={styles.gearTxt}>⚙︎</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          }
           ListEmptyComponent={<Text style={styles.empty}>No pending PMRs. All issued ✅</Text>}
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.pmrCard} onPress={() => selectPmr(item)}>
@@ -152,6 +198,7 @@ export default function StockIssue() {
           <Text style={styles.selJob} numberOfLines={1}>{sel.bomName}</Text>
           <Text style={styles.selMeta}>{sel.pmrNo} · Batch {sel.batchNo}</Text>
         </View>
+        <ValidationChip rules={rules} />
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 120 }}>
@@ -164,14 +211,18 @@ export default function StockIssue() {
         {views.map((v) => {
           const done = v.pendingQty <= 0;
           const over = v.pendingQty < 0;
-          const codes = batchMap[v.materialCode] || [];
+          const allLots = batchMap[v.materialCode] || [];
+          const usable = issuableBatches(allLots, v.materialCode, todayIso(), cfg);
+          const blocked = rules.nearExpiry ? allLots.filter((b) => isNearExpiry(b, todayIso(), rules.days)) : [];
+          const allowed = nextAllowedBatch(allLots, v.materialCode, todayIso(), cfg, scans);
+          const display = [...usable, ...blocked];
           const open = expanded === v.materialCode;
           return (
             <View key={v.materialCode}>
               <TouchableOpacity style={[styles.tr, done && styles.trDone]} onPress={() => setExpanded(open ? null : v.materialCode)}>
                 <View style={[styles.cell, styles.cName]}>
                   <Text style={styles.itemName}>{v.materialName}</Text>
-                  <Text style={styles.itemMeta}>{codes.length} active batch{codes.length !== 1 ? "es" : ""} {open ? "▾" : "▸"}</Text>
+                  <Text style={styles.itemMeta}>{usable.length} issuable{blocked.length ? ` · ${blocked.length} blocked` : ""} {open ? "▾" : "▸"}</Text>
                 </View>
                 <Text style={[styles.cell, styles.cNum]}>{fmt(v.pmrQty)} <Text style={styles.uom}>{v.uom}</Text></Text>
                 <Text style={[styles.cell, styles.cNum, { color: v.scannedQty > 0 ? theme.brand : theme.muted }]}>{fmt(v.scannedQty)}</Text>
@@ -179,14 +230,24 @@ export default function StockIssue() {
               </TouchableOpacity>
               {open ? (
                 <View style={styles.batchBox}>
-                  {codes.length === 0 ? <Text style={styles.noBatch}>No active batch codes (all expired within {1} day).</Text> : codes.map((b) => (
-                    <TouchableOpacity key={b.batchCode} style={styles.batchRow} onPress={() => openQty(v.materialCode, b.batchCode)}>
-                      <Text style={styles.batchCode}>{b.batchCode}</Text>
-                      <Text style={styles.batchExp}>exp {b.expiry}</Text>
-                      <Text style={styles.batchQty}>{fmt(b.availableQty)} {b.uom}</Text>
-                      <Text style={styles.batchAdd}>+ issue</Text>
-                    </TouchableOpacity>
-                  ))}
+                  {display.length === 0 ? <Text style={styles.noBatch}>No issuable lots{rules.nearExpiry ? ` (all within ${rules.days}-day expiry limit)` : ""}.</Text> : display.map((b) => {
+                    const isBlocked = blocked.includes(b);
+                    const isLocked = !isBlocked && rules.fifo && !!allowed && b.batchCode !== allowed;
+                    const disabled = isBlocked || isLocked;
+                    return (
+                      <TouchableOpacity key={b.batchCode} style={[styles.batchRow, disabled && { opacity: 0.55 }]} disabled={disabled} onPress={() => tryIssue(v.materialCode, b)}>
+                        <View style={{ width: 96 }}>
+                          <Text style={[styles.batchCode, isBlocked && { textDecorationLine: "line-through", color: theme.danger }]}>{b.batchCode}</Text>
+                          <Text style={styles.batchRecv}>recv {b.receivedAt}</Text>
+                        </View>
+                        <Text style={styles.batchExp}>exp {b.expiry}</Text>
+                        <Text style={styles.batchQty}>{fmt(b.availableQty)} {b.uom}</Text>
+                        {isBlocked ? <Text style={[styles.batchTag, { color: theme.danger }]}>⛔ expiry</Text>
+                          : isLocked ? <Text style={[styles.batchTag, { color: theme.muted }]}>🔒 FIFO</Text>
+                          : <Text style={styles.batchAdd}>+ issue</Text>}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               ) : null}
             </View>
@@ -222,7 +283,10 @@ export default function StockIssue() {
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: theme.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: theme.bg },
-  h1: { fontSize: 18, fontWeight: "800", color: theme.text, marginBottom: 12 },
+  h1: { fontSize: 18, fontWeight: "800", color: theme.text },
+  listHead: { flexDirection: "row", alignItems: "flex-start", marginBottom: 12 },
+  gear: { width: 40, height: 40, borderRadius: 10, backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, alignItems: "center", justifyContent: "center" },
+  gearTxt: { fontSize: 20, color: theme.brand },
   empty: { textAlign: "center", color: theme.muted, marginTop: 48, fontSize: 15 },
   pmrCard: { flexDirection: "row", alignItems: "center", backgroundColor: theme.card, borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, marginBottom: 8 },
   pmrJob: { fontSize: 15, fontWeight: "700", color: theme.text },
@@ -243,8 +307,8 @@ const styles = StyleSheet.create({
   batchBox: { backgroundColor: "#fbfdfb", borderBottomWidth: 1, borderColor: theme.border, paddingHorizontal: 10, paddingVertical: 4 },
   noBatch: { color: theme.danger, fontSize: 12, padding: 8 },
   batchRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 9, borderBottomWidth: 1, borderColor: theme.border },
-  batchCode: { fontSize: 13, fontWeight: "700", color: theme.text, width: 90 }, batchExp: { fontSize: 12, color: theme.muted, flex: 1 },
-  batchQty: { fontSize: 12, color: theme.text }, batchAdd: { fontSize: 12, color: theme.brand, fontWeight: "700", width: 56, textAlign: "right" },
+  batchCode: { fontSize: 13, fontWeight: "700", color: theme.text }, batchRecv: { fontSize: 10, color: theme.muted, marginTop: 1 }, batchExp: { fontSize: 12, color: theme.muted, flex: 1 },
+  batchQty: { fontSize: 12, color: theme.text }, batchAdd: { fontSize: 12, color: theme.brand, fontWeight: "700", width: 72, textAlign: "right" }, batchTag: { fontSize: 12, fontWeight: "700", width: 72, textAlign: "right" },
   helper: { color: theme.muted, fontSize: 12, marginTop: 14, lineHeight: 18 },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: 10, padding: 12, backgroundColor: theme.card, borderTopWidth: 1, borderColor: theme.border },
   qtyBackdrop: { flex: 1, backgroundColor: "#0008", justifyContent: "center", padding: 28 },

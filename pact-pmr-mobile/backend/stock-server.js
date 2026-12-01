@@ -7,7 +7,7 @@
 // batch feeds + the pmr-style box worker when wiring to live PACT.
 const http = require("http");
 const { buildSeed } = require("./src/stock-seed");
-const { activeBatches, formatChallanNo } = require("./src/stock-core");
+const { formatChallanNo } = require("./src/stock-core");
 
 const PORT = process.env.STOCK_PORT || 4100;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -43,12 +43,33 @@ const server = http.createServer((req, res) => {
         return send(res, 200, { items: store.pmrs.filter((p) => !done.has(`${p.bomCode}:${p.batchNo}`)) });
       }
 
-      // Active batch codes. ?material=RM0012 filters to one material; else all active lots.
+      // Batch lots for a material (availableQty > 0) with receivedAt + expiry. The app
+      // applies the FIFO / near-expiry rules from config, so this returns the raw lots.
       if (path === "/stock/batch-codes" && req.method === "GET") {
-        const t = q.today || today();
-        if (q.material) return send(res, 200, { items: activeBatches(store.batchCodes, q.material, t) });
-        const active = store.batchCodes.filter((b) => b.availableQty > 0 && b.expiry >= require("./src/stock-core").addDays(t, 1));
-        return send(res, 200, { items: active });
+        const all = store.batchCodes.filter((b) => b.availableQty > 0);
+        const items = q.material ? all.filter((b) => b.materialCode === q.material) : all;
+        return send(res, 200, { items });
+      }
+
+      // Validation config. GET tells the operator their access + the live config.
+      if (path === "/stock/config" && req.method === "GET") {
+        const op = (q.operator || "").trim().toLowerCase();
+        const isAdmin = store.admins.map((a) => a.toLowerCase()).includes(op);
+        return send(res, 200, { config: store.config, isAdmin, admins: isAdmin ? store.admins : undefined });
+      }
+      // POST updates config — ONLY for a named admin (server-enforced, not just UI-hidden).
+      if (path === "/stock/config" && req.method === "POST") {
+        const b = body ? JSON.parse(body) : {};
+        const op = (b.operator || "").trim().toLowerCase();
+        if (!store.admins.map((a) => a.toLowerCase()).includes(op)) return send(res, 403, { error: "Not authorised to change validations." });
+        const c = b.config || {};
+        store.config = {
+          masterOn: !!c.masterOn,
+          enforceFifo: !!c.enforceFifo,
+          blockNearExpiry: !!c.blockNearExpiry,
+          nearExpiryDays: Math.max(0, Number(c.nearExpiryDays) || 0),
+        };
+        return send(res, 200, { ok: true, config: store.config });
       }
 
       // WIP batches — hide any already punched/posted.

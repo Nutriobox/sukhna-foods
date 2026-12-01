@@ -1,7 +1,7 @@
 // Pure logic for the Stock Issue / WIP module — no React, no I/O, so it is unit-testable
 // and shared in spirit with backend/src/stock-core.js (kept in sync, like voucher.ts/js).
 import type {
-  StockPmrItem, BatchCode, ScanEntry, IssueLineView, WipBatch, WipLineView, StockEntry, ReportRow,
+  StockPmrItem, BatchCode, ScanEntry, IssueLineView, WipBatch, WipLineView, StockEntry, ReportRow, ValidationConfig,
 } from "../../shared/stock-types";
 
 // A batch is "active" if it still has shelf life beyond the safety margin.
@@ -117,6 +117,75 @@ export function reportRows(entries: StockEntry[], date: string): ReportRow[] {
         kind: e.kind,
       };
     });
+}
+
+// ---- Validation (admin-controlled FIFO + near-expiry) ----
+
+export const DEFAULT_CONFIG: ValidationConfig = {
+  masterOn: true,
+  enforceFifo: true,
+  blockNearExpiry: true,
+  nearExpiryDays: EXPIRY_MARGIN_DAYS,
+};
+
+/** Which rules are actually in force (a rule needs master + its own flag). */
+export function effectiveRules(cfg: ValidationConfig): { fifo: boolean; nearExpiry: boolean; days: number } {
+  return {
+    fifo: cfg.masterOn && cfg.enforceFifo,
+    nearExpiry: cfg.masterOn && cfg.blockNearExpiry,
+    days: Math.max(0, cfg.nearExpiryDays),
+  };
+}
+
+/** A lot is "near expiry" (too little shelf life) if it expires before today + `days`. */
+export function isNearExpiry(batch: Pick<BatchCode, "expiry">, todayIso: string, days: number): boolean {
+  if (!batch.expiry) return false;
+  return batch.expiry < addDays(todayIso, days);
+}
+
+function remainingQty(batch: BatchCode, scans: ScanEntry[]): number {
+  const used = scans.filter((s) => s.batchCode === batch.batchCode).reduce((n, s) => n + s.qty, 0);
+  return +(batch.availableQty - used).toFixed(3);
+}
+
+/**
+ * The lots a material can be issued from, in the order the rules want them used.
+ * FIFO on → oldest `receivedAt` first; otherwise FEFO (soonest expiry). Near-expiry
+ * lots are dropped when that rule is on; otherwise kept (operator may override).
+ */
+export function issuableBatches(all: BatchCode[], materialCode: string, todayIso: string, cfg: ValidationConfig): BatchCode[] {
+  const eff = effectiveRules(cfg);
+  let list = all.filter((b) => b.materialCode === materialCode && b.availableQty > 0);
+  if (eff.nearExpiry) list = list.filter((b) => !isNearExpiry(b, todayIso, eff.days));
+  return list.sort((a, b) =>
+    eff.fifo
+      ? (a.receivedAt || "").localeCompare(b.receivedAt || "") || (a.expiry || "9999").localeCompare(b.expiry || "9999")
+      : (a.expiry || "9999").localeCompare(b.expiry || "9999") || (a.receivedAt || "").localeCompare(b.receivedAt || ""));
+}
+
+/** Under FIFO, the ONE batch code allowed to be issued next (earliest lot with stock left). null if FIFO off. */
+export function nextAllowedBatch(all: BatchCode[], materialCode: string, todayIso: string, cfg: ValidationConfig, scans: ScanEntry[]): string | null {
+  if (!effectiveRules(cfg).fifo) return null;
+  for (const b of issuableBatches(all, materialCode, todayIso, cfg)) {
+    if (remainingQty(b, scans) > 0) return b.batchCode;
+  }
+  return null;
+}
+
+/** Validate issuing from a specific lot. Returns the first rule it breaks, or ok. */
+export function validateIssueScan(
+  batch: BatchCode,
+  ctx: { all: BatchCode[]; materialCode: string; todayIso: string; cfg: ValidationConfig; scans: ScanEntry[] },
+): { ok: boolean; reason?: string } {
+  const eff = effectiveRules(ctx.cfg);
+  if (eff.nearExpiry && isNearExpiry(batch, ctx.todayIso, eff.days))
+    return { ok: false, reason: `${batch.batchCode} expires ${batch.expiry} — within the ${eff.days}-day limit, so it can't be issued.` };
+  if (eff.fifo) {
+    const allowed = nextAllowedBatch(ctx.all, ctx.materialCode, ctx.todayIso, ctx.cfg, ctx.scans);
+    if (allowed && batch.batchCode !== allowed)
+      return { ok: false, reason: `FIFO: issue ${allowed} first (received earlier).` };
+  }
+  return { ok: true };
 }
 
 /** Fiscal-year challan number like PACT's "26-27/9724". */

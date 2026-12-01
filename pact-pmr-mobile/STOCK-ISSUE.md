@@ -14,6 +14,26 @@ Built from the 01-12-2026 handwritten spec.
 | **WIP** (`app/app/(tabs)/wip.tsx`) | Pick a **Job + Batch No** → **Ideal WIP** vs **Punched** → variance (**−ve = pending, +ve = excess**) → **Post → challan sticker**. |
 | **Report** (`app/app/(tabs)/stock-report.tsx`) | Date-wise **tabular report**: `Job Name · Batch No · Ideal WIP · Punched · Pending · Challan`, with a totals row. |
 
+## Validations (admin-controlled)
+
+Stock Issue enforces two rules, each toggleable by **named admin users** (server-enforced,
+not just UI-hidden). A rule is active only when the **master switch** and its own flag are on.
+
+- **FIFO** — the oldest-**received** lot (`receivedAt`) must be issued first; scanning or
+  tapping any other lot is blocked (`🔒 FIFO`). This is true FIFO, not FEFO — the oldest
+  lot wins even if another expires sooner.
+- **Block near-expiry** — a lot within `nearExpiryDays` of its expiry can't be registered
+  (`⛔ expiry`, shown struck-through). The margin is admin-configurable.
+
+**Admin gate:** `GET /stock/config?operator=<name>` returns `{ config, isAdmin, admins? }`.
+Only operators in the server's `admins` list see the ⚙ gear (→ `app/settings.tsx`) and can
+`POST /stock/config`; everyone else is refused (HTTP 403). Seeded admins: `admin`,
+`supervisor` (change in the backend). The current rules are shown to every operator as a
+chip on the Stock Issue screen (`✓ Validations: FIFO · Expiry −1d`, or `⚠︎ Validations OFF`).
+
+Offline (no server), the config is read from / saved to the device via AsyncStorage, still
+gated by the same admin list.
+
 ## Key rules (in `stock-core`)
 
 - **Active batch code = Expiry − 1 day**: a lot is issuable only while `expiry ≥ today + 1`
