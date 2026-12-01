@@ -57,6 +57,17 @@ export function toDefault(qty: number, uom: string, defUom: string | undefined, 
 }
 export const fmtQty = (n: number) => String(+n.toFixed(3));
 
+// Batches can be a decimal (1.5 = one full batch + a half batch). Anything not > 0 counts as 1.
+export const batchCount = (b: number) => (b > 0 && isFinite(b) ? +(+b).toFixed(3) : 1);
+// One PMR per started batch: 1.5 batches -> 2 PMRs (the last one for the 0.5).
+export const pmrCount = (b: number) => Math.ceil(batchCount(b) - 1e-9);
+// Size of each batch PMR: 1, 1, ..., then the remainder (1.5 -> [1, 0.5]).
+export function batchSizes(b: number): number[] {
+  const n = batchCount(b), k = pmrCount(n), out: number[] = [];
+  for (let i = 1; i <= k; i++) out.push(i < k ? 1 : +(n - (k - 1)).toFixed(3));
+  return out;
+}
+
 export function expandSecondaryRows(rows: JobRow[], bomsByCode: Record<string, Bom>): JobRow[] {
   const present = new Set(rows.map((r) => r.bomCode));
   const out: JobRow[] = [];
@@ -70,7 +81,7 @@ export function expandSecondaryRows(rows: JobRow[], bomsByCode: Record<string, B
     if (!sec) continue;
 
     // Primary finished output = its S2 (or S1 for a single-stage primary), for all batches, in L1.
-    const batches = Math.max(1, Math.floor(row.batches || 1));
+    const batches = batchCount(row.batches);                         // decimal batches allowed (e.g. 1.5)
     const fin = row.stage2Qty > 0 ? { qty: row.stage2Qty, uom: row.stage2Uom } : { qty: row.stage1Qty, uom: row.stage1Uom };
     const primaryTotal = fin.qty * batches;
 

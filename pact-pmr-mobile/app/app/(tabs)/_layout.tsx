@@ -16,6 +16,7 @@ export default function TabsLayout() {
         headerTitleStyle: { fontWeight: "700" },
         tabBarActiveTintColor: theme.brand,
         tabBarInactiveTintColor: theme.muted,
+        tabBarLabelStyle: { fontSize: 11 },
       }}
     >
       <Tabs.Screen
@@ -25,6 +26,18 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="submitted"
         options={{ title: "Submitted", tabBarIcon: ({ color }) => <Icon label="📋" color={color} /> }}
+      />
+      <Tabs.Screen
+        name="stock-issue"
+        options={{ title: "Stock Issue", tabBarLabel: "Issue", tabBarIcon: ({ color }) => <Icon label="📦" color={color} /> }}
+      />
+      <Tabs.Screen
+        name="wip"
+        options={{ title: "WIP Punch", tabBarLabel: "WIP", tabBarIcon: ({ color }) => <Icon label="🏭" color={color} /> }}
+      />
+      <Tabs.Screen
+        name="stock-report"
+        options={{ title: "Stock Report", tabBarLabel: "Report", tabBarIcon: ({ color }) => <Icon label="📊" color={color} /> }}
       />
     </Tabs>
   );

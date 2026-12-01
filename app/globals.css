@@ -78,6 +78,13 @@
     drop-shadow(0 20px 18px rgba(60, 40, 20, 0.18));
 }
 
+/* Slow spin for the featured food image while its card is hovered */
+@keyframes spin-food {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Hide scrollbars on horizontal strips but keep them scrollable */
 .no-scrollbar {
   scrollbar-width: none;

@@ -2,11 +2,12 @@
 // Mirrors backend/src/voucher.js. The produced shapes match what the Submitted tab and
 // the PACT worker read from production_jobs.payload.
 import type { Bom, JobRow } from "./types";
-import { expandSecondaryRows } from "./preview";
+import { expandSecondaryRows, batchCount, batchSizes, fmtQty } from "./preview";
 
 export interface BuiltJob { bomCode: string; bomName: string; docName: string; batches: number; isPack: boolean; parentBomCode?: string }
 export interface BuiltLine { materialCode: string; materialName: string; qty: number; uom: string; stage: 1 | 2 }
-export interface BuiltPmr { jobBomCode: string; batchNo: number; bomCode: string; bomName: string; lines: BuiltLine[] }
+// batchQty: how much of a batch this PMR covers -- 1, or the remainder on the last PMR of a decimal job (1.5 -> 1, 0.5).
+export interface BuiltPmr { jobBomCode: string; batchNo: number; batchQty: number; bomCode: string; bomName: string; lines: BuiltLine[] }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 export function ddmmyyyy(iso: string) { const d = new Date(iso + "T00:00:00"); return `${pad2(d.getDate())}-${pad2(d.getMonth() + 1)}-${d.getFullYear()}`; }
@@ -17,8 +18,8 @@ export function buildVouchers(productionDate: string, rows: JobRow[], byCode: Re
   const pmrs: BuiltPmr[] = [];
   for (const row of expanded) {
     const bom = byCode[row.bomCode];
-    const batches = Math.max(1, Math.floor(row.batches || 1));
-    jobs.push({ bomCode: row.bomCode, bomName: row.bomName, docName: `${row.bomName} ${ddmmyyyy(productionDate)} ${batches}BATCH`, batches, isPack: !!row.autoFromSecondaryOf, parentBomCode: row.autoFromSecondaryOf });
+    const batches = batchCount(row.batches);
+    jobs.push({ bomCode: row.bomCode, bomName: row.bomName, docName: `${row.bomName} ${ddmmyyyy(productionDate)} ${fmtQty(batches)}BATCH`, batches, isPack: !!row.autoFromSecondaryOf, parentBomCode: row.autoFromSecondaryOf });
     const lines: BuiltLine[] = [];
     if (bom) {
       for (const l of bom.stage1) lines.push({ materialCode: l.materialCode, materialName: l.materialName, qty: l.qtyPerBatch, uom: l.uom, stage: 1 });
@@ -28,7 +29,8 @@ export function buildVouchers(productionDate: string, rows: JobRow[], byCode: Re
       }
       for (const l of bom.stage2) lines.push({ materialCode: l.materialCode, materialName: l.materialName, qty: l.qtyPerBatch, uom: l.uom, stage: 2 });
     }
-    for (let b = 1; b <= batches; b++) pmrs.push({ jobBomCode: row.bomCode, batchNo: b, bomCode: row.bomCode, bomName: row.bomName, lines });
+    batchSizes(batches).forEach((q, i) => pmrs.push({ jobBomCode: row.bomCode, batchNo: i + 1, batchQty: q, bomCode: row.bomCode, bomName: row.bomName,
+      lines: q === 1 ? lines : lines.map((l) => ({ ...l, qty: +(l.qty * q).toFixed(3) })) }));
   }
   return { jobs, pmrs };
 }

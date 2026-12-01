@@ -34,6 +34,8 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   }
 }
 
+export interface BomFeed { boms: Bom[]; syncedAt: string | null; lastAttempt: { status?: string; synced_at?: string; error?: string } | null }
+
 export interface SubmitResult { ok: boolean; id: number; status: string; jobs: number; pmrs: number; deduped?: boolean }
 
 export interface ProductionSubmission {
@@ -43,22 +45,33 @@ export interface ProductionSubmission {
   status: "queued" | "processing" | "posted" | "partial" | "error";
   note?: string;
   created_at: string;
-  payload?: { jobs?: { bomCode: string; bomName: string; docName: string; batches: number; isPack?: boolean }[]; pmrs?: { jobBomCode: string; batchNo: number; bomCode: string; bomName: string; lines: unknown[] }[] };
+  payload?: { jobs?: { bomCode: string; bomName: string; docName: string; batches: number; isPack?: boolean }[]; pmrs?: { jobBomCode: string; batchNo: number; batchQty?: number; bomCode: string; bomName: string; lines: unknown[] }[] };
   result?: { jobs?: { bomCode: string; docName: string; jobNo: string | null }[]; pmrs?: { jobBomCode: string; batchNo: number; pmrNo: string | null }[] };
 }
 
-export const api = {
+export const api: {
+  bomUrl: string; pmrApi: string;
+  getBomFeed: () => Promise<BomFeed>; getBoms: () => Promise<Bom[]>;
+  syncBomsFromPact: () => Promise<{ ok: boolean; error?: string }>;
+  submit: (body: { productionDate: string; createdBy: string; jobs: BuiltJob[]; pmrs: BuiltPmr[]; dedupeKey: string }) => Promise<SubmitResult>;
+  getSubmitted: () => Promise<ProductionSubmission[]>;
+} = {
   bomUrl: BOM_URL,
   pmrApi: PMR_API,
 
-  // Live PACT→Supabase BOM feed, transformed to Bom[].
-  getBoms: async (): Promise<Bom[]> => {
-    const res = await fetch(BOM_URL);
+  // Live PACT→Supabase BOM feed, transformed to Bom[], plus when it was last synced from PACT.
+  getBomFeed: async (): Promise<BomFeed> => {
+    const res = await fetch(`${BOM_URL}${BOM_URL.includes("?") ? "&" : "?"}t=${Date.now()}`, { cache: "no-store" } as RequestInit);
     if (!res.ok) throw new Error(`BOM feed ${res.status}`);
-    const j = (await res.json()) as { ok?: boolean; data?: unknown[][] };
+    const j = (await res.json()) as { ok?: boolean; data?: unknown[][]; synced_at?: string | null; last_attempt?: { status?: string; synced_at?: string; error?: string } | null };
     if (!j || !Array.isArray(j.data)) throw new Error("BOM feed returned no data");
-    return transformBomIdeal(j.data);
+    return { boms: transformBomIdeal(j.data), syncedAt: j.synced_at || null, lastAttempt: j.last_attempt || null };
   },
+  getBoms: async (): Promise<Bom[]> => (await api.getBomFeed()).boms,
+
+  // Ask the PACT worker to pull a fresh "Stage wise BOM" report now (same as the Costing dashboard's sync).
+  // It queues a job; the new snapshot lands in 1-3 minutes -- poll getBomFeed() until syncedAt changes.
+  syncBomsFromPact: () => req<{ ok: boolean; error?: string }>(`${PMR_API}/api/sync-costing?report=bom`, { method: "POST" }),
 
   // Enqueue a production day (plan built in the app); the on-server PACT worker posts it.
   submit: (body: { productionDate: string; createdBy: string; jobs: BuiltJob[]; pmrs: BuiltPmr[]; dedupeKey: string }) =>

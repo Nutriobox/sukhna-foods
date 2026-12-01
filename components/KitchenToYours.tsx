@@ -21,21 +21,21 @@ function Card({ item, hidden = false }: { item: Featured; hidden?: boolean }) {
         className="relative overflow-hidden bg-cream-100 transition-shadow duration-500 group-hover:shadow-[0_30px_60px_rgba(60,40,20,0.22)]"
         style={{ aspectRatio: "331 / 413", borderRadius: fl(28, 16) }}
       >
-        {/* Big name spread top-to-bottom behind the food, revealed on hover (matches the frame) */}
+        {/* Name hidden until hover, then it orbits behind the food (top-to-bottom spin) */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 flex flex-col overflow-hidden text-center opacity-0 transition-opacity duration-500 ease-smooth group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute inset-0 flex flex-col overflow-hidden text-center opacity-0 transition-opacity duration-300 ease-smooth [transform-origin:center] group-hover:opacity-100 group-hover:[animation:spin-food_7s_linear_infinite] group-focus-visible:opacity-100 group-focus-visible:[animation:spin-food_7s_linear_infinite]"
           style={{
             justifyContent: "space-between",
-            paddingBlock: fl(20, 12),
-            paddingInline: fl(6, 4),
+            paddingBlock: fl(16, 10),
+            paddingInline: fl(4, 3),
           }}
         >
           {(item.name.split(" ").length > 1 ? item.name.split(" ") : [item.name, item.name]).map((word, i) => (
             <span
               key={i}
-              className="block w-full font-extrabold uppercase leading-none text-orange"
-              style={{ fontSize: fl(72, 40), letterSpacing: "-0.03em" }}
+              className="block w-full font-extrabold uppercase leading-[0.9] text-orange"
+              style={{ fontSize: fl(90, 50), letterSpacing: "-0.03em" }}
             >
               {word}
             </span>

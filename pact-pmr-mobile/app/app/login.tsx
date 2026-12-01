@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, Image } from "react-native";
 import { router } from "expo-router";
 import { useSession } from "../src/session";
 import { Field, Button } from "../src/ui";
@@ -17,7 +17,8 @@ export default function Login() {
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.title}>PACT PMR</Text>
+      <Image source={require("../assets/logo.png")} style={styles.logo} />
+      <Text style={styles.title}>Sukhna PMR</Text>
       <Text style={styles.sub}>Enter your operator name to start logging jobs and material requisitions.</Text>
       <Field label="Operator name / ID" value={name} onChangeText={setName} placeholder="e.g. R. Singh" autoCapitalize="words" />
       <Button title="Continue" onPress={onSubmit} disabled={!name.trim()} />
@@ -28,6 +29,7 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, padding: 20, justifyContent: "center", backgroundColor: theme.bg },
+  logo: { width: 120, height: 120, alignSelf: "center", marginBottom: 16 },
   title: { fontSize: 30, fontWeight: "800", color: theme.brand, marginBottom: 6 },
   sub: { fontSize: 15, color: theme.muted, marginBottom: 24, lineHeight: 21 },
   note: { fontSize: 12, color: theme.muted, marginTop: 16, textAlign: "center" },

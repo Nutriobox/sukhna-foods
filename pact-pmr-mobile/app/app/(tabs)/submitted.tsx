@@ -87,7 +87,7 @@ export default function Submitted() {
                     <Text style={styles.jobNo}>{jobNo[j.bomCode] ? `Job No: ${jobNo[j.bomCode]}` : "Job No: — (pending)"}</Text>
                     {batches.map((p) => (
                       <View key={p.batchNo} style={styles.pmrRow}>
-                        <Text style={styles.pmrBatch}>Batch {p.batchNo}</Text>
+                        <Text style={styles.pmrBatch}>Batch {p.batchNo}{p.batchQty && p.batchQty !== 1 ? ` (${p.batchQty})` : ""}</Text>
                         <Text style={styles.pmrNo}>{pmrNo[`${j.bomCode}#${p.batchNo}`] || "—"}</Text>
                         <Text style={styles.pmrLines}>{p.lines.length} materials</Text>
                       </View>

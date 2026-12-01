@@ -1,0 +1,31 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pmr-app-web",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd pact-pmr-mobile\\app && npx expo start --web --port 8092"
+      ],
+      "port": 8092
+    },
+    {
+      "name": "ops-dashboard",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        ".claude\\ops-dashboard-dev.bat"
+      ],
+      "port": 3055
+    },
+    {
+      "name": "pmr-static",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        ".claude/pmr-static.py"
+      ],
+      "port": 3056
+    }
+  ]
+}
