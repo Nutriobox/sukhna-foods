@@ -1,0 +1,524 @@
+#!/usr/bin/env python3
+# stock_issue_agent.py -- posts ONE Stock Issue Voucher into PACT.
+#
+#   python stock_issue_agent.py stock_issue_request.json   ->  writes stock_issue_result.json
+#
+# Request (written by stock_issue_watcher.py from a stock_issue_jobs row):
+#   { "issueDate":"2026-12-03", "pmrNo":"PMR-26-27/9727", "jobName":"...", "bomName":"...",
+#     "itemGroup":"Dry Store|Cold Store", "dedupeKey":"PMR-26-27/9727#2026-12-03",
+#     "lines":[{"materialCode","materialName","batchCode","qty","uom","category","itemGroup"}] }
+#
+# Result:
+#   { "status":"ok|retry|error", "voucherNo":"SI-26-27/0123"|None,
+#     "lines":[{"materialCode","batchCode","qty","filled":true|false}], "note":"..." }
+#
+# MODES (nothing reaches PACT unless BOTH gates are set):
+#   - default / SI_LIVE unset -> DRY RUN: placeholder voucher number, no PACT at all. Use this
+#     to prove app -> Supabase -> watcher -> write-back before any real click.
+#   - SI_LIVE=1               -> drives PACT.VIEW.exe via pywinauto.
+# Extra brakes for tuning on the box:
+#   - SI_NOSAVE=1             -> drive the real screen end to end but STOP before Save (no voucher).
+#   - C:\pact\ARM_SI_POST     -> required for the final Save. Absent = fill the form, then stop.
+# And the watcher itself is dormant unless C:\pact\ARM_STOCK_ISSUE exists.
+#
+# TUNING STATUS: the UI steps below are a skeleton. Every control marked TUNE still has to be
+# captured on the box with PACT on the Stock Issue Voucher screen (inspect_pact.py / inspect2.py),
+# exactly as pmr_agent.py was tuned -- see AGENT-TUNING.md. Because each step runs through step(),
+# the agent raises on the FIRST control it cannot find, which is long before Save: it cannot
+# create a voucher until the whole navigation is mapped.
+
+import os, sys, json, time, datetime, re
+
+HERE        = os.path.dirname(os.path.abspath(__file__))
+RESULT_FILE = os.path.join(HERE, "stock_issue_result.json")
+PROG_FILE   = os.path.join(HERE, "stock_issue_progress.json")
+LEDGER_FILE = os.path.join(HERE, "stock_issue_ledger.json")
+
+LIVE     = os.environ.get("SI_LIVE") == "1"
+NOSAVE   = os.environ.get("SI_NOSAVE") == "1"
+ARM_POST = os.path.exists(os.path.join(HERE, "ARM_SI_POST"))
+
+def log(*a): print(datetime.datetime.now().isoformat(timespec="seconds"), "[stock_issue_agent]", *a, flush=True)
+
+# ---------------------------------------------------------------- retry safety
+# Every voucher saved in PACT is recorded here the moment its number is read, keyed by the row's
+# dedupeKey. A re-run of the same request (watcher retry, re-queue, app resubmit) returns the
+# recorded number instead of saving a second voucher.
+def ledger_load():
+    try: return json.load(open(LEDGER_FILE, encoding="utf-8"))
+    except Exception: return {}
+def ledger_get(key):
+    return (ledger_load().get(str(key)) or {}).get("voucherNo")
+def ledger_put(key, voucher_no):
+    led = ledger_load()
+    led[str(key)] = {"voucherNo": voucher_no, "at": datetime.datetime.now().isoformat(timespec="seconds")}
+    json.dump(led, open(LEDGER_FILE, "w", encoding="utf-8"), indent=1)
+
+class DesktopLocked(Exception):
+    """The Windows session is locked / disconnected: pywinauto cannot click. Retry later, don't fail."""
+
+def desktop_active():
+    try:
+        import pact_lock
+        return pact_lock.desktop_active()
+    except ImportError:
+        import ctypes
+        h = ctypes.windll.user32.OpenInputDesktop(0, False, 0x0100)   # DESKTOP_SWITCHDESKTOP
+        if not h: return False
+        ctypes.windll.user32.CloseDesktop(h); return True
+
+def qty(v):
+    """A quantity as PACT should get it: 1 -> '1', 1.5 -> '1.5', 0.25 -> '0.25' (max 3 decimals)."""
+    try: f = float(v)
+    except Exception: f = 0.0
+    return ("%.3f" % f).rstrip("0").rstrip(".") or "0"
+
+def write_result(status, voucher_no, lines, note=""):
+    json.dump({"status": status, "voucherNo": voucher_no, "lines": lines, "note": note},
+              open(RESULT_FILE, "w", encoding="utf-8"))
+    log("result:", status, voucher_no, "%d lines" % len(lines), note)
+
+# ---------------------------------------------------------------- DRY RUN
+def dry_run(req):
+    date = str(req.get("issueDate", "")).replace("-", "")
+    lines = [{"materialCode": l.get("materialCode"), "batchCode": l.get("batchCode"),
+              "qty": qty(l.get("qty")), "filled": True} for l in req.get("lines", [])]
+    write_result("ok", f"SI/{date}/0001", lines,
+                 note="DRY RUN (SI_LIVE not set) - nothing posted to PACT")
+
+# ---------------------------------------------------------------- LIVE (PACT)
+def live_run(req):
+    from pywinauto import Desktop, mouse                        # noqa  (lazy: dry run needs no pywinauto)
+    from pywinauto.keyboard import send_keys
+    import time as _t
+
+    date      = str(req.get("issueDate") or "")
+    DMY       = f"{date[8:10]}/{date[5:7]}/{date[0:4]}" if len(date) == 10 else date  # PACT date fields
+    item_group= str(req.get("itemGroup") or "").strip()         # Dry Store / Cold Store
+    pmr_no    = str(req.get("pmrNo") or "")
+    dedupe    = req.get("dedupeKey") or f"{pmr_no}#{date}"
+    rows      = list(req.get("lines") or [])
+
+    done_before = ledger_get(dedupe)
+    if done_before:
+        log("already saved in an earlier run ->", done_before)
+        write_result("ok", done_before, [{"materialCode": l.get("materialCode"), "batchCode": l.get("batchCode"),
+                                          "qty": qty(l.get("qty")), "filled": True} for l in rows],
+                     note="already posted (ledger) - no second voucher")
+        return
+
+    # ---------------- CONTROL IDS ----------------
+    # CONFIRMED on the box 2026-12-03 (read-only UI dump, nothing saved):
+    #   * There is no "INVENTORY" ribbon tab. The ribbon tabs are HOME, FINANCE,
+    #     PROCUREMENT & SALES, PRODUCTION, CRM, BI, DIMENSIONS, ADMIN, HRM.
+    #   * The stock-issue document is PRODUCTION -> "Issued to Production"
+    #     (its sibling is "Receipts From Production - WIP"). PROCUREMENT & SALES has
+    #     Stock Inward / Stock Transfer / Stock Ledger, but no stock ISSUE.
+    #   * Opening it pops a MODAL dialog first: Window auto_id 'DailogWindow'
+    #     (PACT's own spelling), holding "Voucher Prefix" and "Select Location *".
+    #     The Location combo is ComboBox auto_id '0' with an editable child Edit whose
+    #     auto_id starts 'PART_Editabl...'; Ok is Button auto_id 'MaximiseBtn5' and
+    #     Close is 'MaximiseBtn6'. Several INVISIBLE duplicates of those button ids
+    #     exist, so always filter on rectangle().width() > 0 before clicking.
+    #   * That Location is where the queued item_group (Dry Store / Cold Store) goes --
+    #     it is picked BEFORE the voucher form opens, not on the form itself.
+    # STILL TUNE: everything on the voucher form behind that dialog (date, PMR ref and
+    # the detail grid). The dump stopped at the dialog so no voucher was ever opened.
+    # NOTE: the window came up 1044x728 (the console's default screen), not 1366x728.
+    # Grid fractions MUST be measured with the window at 1366x728 or every click lands wrong.
+    AID_LOC_DIALOG = os.environ.get("SI_AID_LOC_DIALOG", "DailogWindow")   # CONFIRMED
+    AID_LOCATION   = os.environ.get("SI_AID_LOCATION", "0")                # CONFIRMED (dialog ComboBox)
+    AID_LOC_OK     = os.environ.get("SI_AID_LOC_OK", "MaximiseBtn5")       # CONFIRMED
+    AID_LOC_CLOSE  = os.environ.get("SI_AID_LOC_CLOSE", "MaximiseBtn6")    # CONFIRMED
+    # Voucher form, CONFIRMED 2026-12-03 at a 1366x728 window (1117 elements dumped).
+    # NOTE: the location dialog only appears when PACT has no location remembered; on the
+    # second visit the form opened straight away. Handle both (see open_stock_issue).
+    AID_DATE       = os.environ.get("SI_AID_DATE", "DtpVoucherDate")       # CONFIRMED (ComboBox date picker)
+    AID_VOUCHER_NO = os.environ.get("SI_AID_VOUCHER_NO", "txtVoucherNo")   # CONFIRMED (read the saved number)
+    AID_PREFIX     = os.environ.get("SI_AID_PREFIX", "drpVoucherPrefix")   # CONFIRMED
+    AID_LINK_DOC   = os.environ.get("SI_AID_LINK_DOC", "drpLinkDoc")       # CONFIRMED - likely where the PMR links
+    # Header combos above the grid (labels sit at fy=0.4904, the combos at fy=0.5192):
+    AID_WAREHOUSE  = os.environ.get("SI_AID_WAREHOUSE", "23488")           # CONFIRMED "Warehouse *"      fx 0.0736
+    AID_BATCH_ALLOC= os.environ.get("SI_AID_BATCH_ALLOC", "23513")         # CONFIRMED "Batch Allocation *" fx 0.1999
+    AID_FORM_LOC   = os.environ.get("SI_AID_FORM_LOC", "23481")            # CONFIRMED "Location"         fx 0.3261
+    # Detail grid: header row at fy=0.5769, first data row at fy=0.6106. Column centres (fx):
+    #   # 0.0275 | Product Code 0.1025 | Product Name 0.2709 | Units 0.4173 | Qty 0.4905 |
+    #   BatchNo 0.5637 | Mfg.Date 0.6369 | Exp.Date 0.7101 | UnitPrice 0.7833 | Value 0.8565 |
+    #   Remarks 0.9297 | Ref No 1.0029 | BOM 1.0761 | Productionorder 1.1493 | Stages 1.2225
+    # The last five are OFF-SCREEN to the right (fx > 1) and need horizontal scrolling.
+    GRID = {
+        "row1_y":   0.6106,   # CONFIRMED: the first (only) data row of an empty voucher
+        "row_dy":   None,     # TUNE: measure with 2+ rows present, or add rows with {DOWN}
+        "code_x":   0.1025,   # CONFIRMED Product Code
+        "qty_x":    0.4905,   # CONFIRMED Qty
+        "batch_x":  0.5637,   # CONFIRMED BatchNo
+    }
+    RIBBON_TAB  = os.environ.get("SI_RIBBON_TAB", "PRODUCTION")            # CONFIRMED
+    RIBBON_BTN  = os.environ.get("SI_RIBBON_BTN", "Issued to Production")  # CONFIRMED
+
+    _prog = {"done": 0, "total": max(1, 4 + 3 * len(rows))}
+    def progress(label):
+        _prog["done"] += 1
+        pct = min(99, int(100 * _prog["done"] / _prog["total"]))
+        try: json.dump({"pct": pct, "label": label}, open(PROG_FILE, "w", encoding="utf-8"))
+        except Exception: pass
+
+    # ---------------- window handling (same proven path as pmr_agent.py) ----------------
+    _fast = {}
+    def _pact_hwnd_sized():
+        """Find the real PACT shell window (NOT the 1x1 'GDI+ Window' helper), un-minimize it and
+        size it to exactly 1366x728 at (0,0). CONFIRMED for the PMR agent: coordinate clicks miss a
+        minimized window, and a maximized window on a bigger screen puts grid clicks on wrong rows,
+        so always this one fixed size."""
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        h0 = _fast.get("hwnd")
+        if h0 and user32.IsWindow(h0) and not user32.IsIconic(h0) and not user32.IsZoomed(h0):
+            r0 = wintypes.RECT(); user32.GetWindowRect(h0, ctypes.byref(r0))
+            if (r0.left, r0.top, r0.right - r0.left, r0.bottom - r0.top) == (0, 0, 1366, 728):
+                return h0
+        EnumProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+        hits = []
+        def cb(hwnd, _):
+            n = user32.GetWindowTextLengthW(hwnd)
+            b = ctypes.create_unicode_buffer(n + 1); user32.GetWindowTextW(hwnd, b, n + 1)
+            if "RevenU" in b.value and "GDI+" not in b.value:
+                hits.append(int(hwnd))
+            return True
+        user32.EnumWindows(EnumProc(cb), 0)
+        if not hits:
+            raise RuntimeError("PACT RevenU shell window not found (is PACT.VIEW.exe running?)")
+        hwnd = hits[0]
+        user32.ShowWindow(hwnd, 9); _t.sleep(0.4)                       # SW_RESTORE
+        if user32.IsZoomed(hwnd):
+            user32.ShowWindow(hwnd, 9); _t.sleep(0.4)
+        rc = wintypes.RECT(); user32.GetWindowRect(hwnd, ctypes.byref(rc))
+        if (rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top) != (0, 0, 1366, 728):
+            user32.SetWindowPos(hwnd, 0, 0, 0, 1366, 728, 0x0004 | 0x0040); _t.sleep(0.6)
+            user32.GetWindowRect(hwnd, ctypes.byref(rc))
+            if rc.right - rc.left < 1340 or rc.bottom - rc.top < 700:
+                # Someone is connected through a small remote window: every click would land wrong.
+                try:
+                    import pact_lock; pact_lock._ensure_screen_size(log)
+                    user32.SetWindowPos(hwnd, 0, 0, 0, 1366, 728, 0x0004 | 0x0040); _t.sleep(0.6)
+                    user32.GetWindowRect(hwnd, ctypes.byref(rc))
+                except Exception: pass
+                if rc.right - rc.left < 1340 or rc.bottom - rc.top < 700:
+                    raise DesktopLocked("PACT window is only %dx%d - close the remote window and retry"
+                                        % (rc.right - rc.left, rc.bottom - rc.top))
+        _fast["hwnd"] = hwnd
+        return hwnd
+
+    _wcache = {}
+    def win(refresh=False):
+        if refresh or "w" not in _wcache:
+            _wcache["w"] = Desktop(backend="uia").window(handle=_pact_hwnd_sized())
+        return _wcache["w"]
+
+    def find_named(w, nm, ct=None):
+        """Elements of w named exactly nm, filtered SERVER-SIDE by UI Automation (fast even with a
+        big grid on screen). pywinauto spells the name filter `title=` in 0.6.x and `name=` later."""
+        kw = {"control_type": ct} if ct else {}
+        for key in ("title", "name"):
+            try: return w.descendants(**dict(kw, **{key: nm}))
+            except TypeError: continue
+        out = []
+        for d in w.descendants(**kw):
+            try:
+                if (d.element_info.name or "") == nm: out.append(d)
+            except Exception: pass
+        return out
+
+    def onscreen(w, nm, ct=None):
+        wr = w.rectangle(); out = []
+        for d in find_named(w, nm, ct):
+            try: rc = d.rectangle()
+            except Exception: continue
+            if rc.width() > 0 and rc.height() > 0 and wr.left <= rc.left <= wr.right and wr.top <= rc.top <= wr.bottom:
+                out.append(d)
+        return out
+
+    def step(desc, fn):
+        t0 = _t.time()
+        try:
+            fn(); log("  ok: %s (%.1fs)" % (desc, _t.time() - t0)); progress(desc)
+        except Exception as e:
+            try:
+                import traceback
+                tb = traceback.extract_tb(e.__traceback__)[-1]
+                log("  TUNE:", desc, "->", e, "(at line %s: %s)" % (tb.lineno, (tb.line or "").strip()[:100]))
+            except Exception:
+                log("  TUNE:", desc, "->", e)
+            if "no active desktop" in str(e).lower() or "sendinput" in str(e).lower() or not desktop_active():
+                try:
+                    import pact_lock; pact_lock.ensure_desktop(log)
+                except Exception: pass
+                raise DesktopLocked(str(e))
+            raise
+
+    # ---------------- cell / field helpers (fractions of the 1366x728 window) ----------------
+    def _xy(fx, fy):
+        r = win().rectangle(); return (r.left + int(r.width() * fx), r.top + int(r.height() * fy))
+
+    def need(val, what):
+        if val is None:
+            raise RuntimeError("%s is not mapped yet (TUNE: capture it on the box)" % what)
+        return val
+
+    def type_text(t):
+        send_keys(str(t).replace("{", "{{").replace("}", "}}").replace("(", "{(").replace(")", "{)")
+                  .replace("+", "{+}").replace("^", "{^}").replace("%", "{%}"), with_spaces=True)
+
+    def cell_type(fx, fy, text, commit="{TAB}", wait=0.4):
+        """Plain grid cell: single-click, clear, type, commit."""
+        x, y = _xy(need(fx, "grid column"), need(fy, "grid row"))
+        mouse.click(coords=(x, y)); _t.sleep(0.35)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+        type_text(text); _t.sleep(0.2)
+        if commit: send_keys(commit)
+        _t.sleep(wait)
+
+    def cell_lookup(fx, fy, text, wait=2.0):
+        """Autocomplete lookup cell (Product Code, Batch): single-click to enter edit mode, TYPE the
+        value so the dropdown filters, then Enter to bind the row. Do NOT paste -- the box's
+        clipboard has come through empty before and Enter then picked the dropdown's first item."""
+        x, y = _xy(need(fx, "grid column"), need(fy, "grid row"))
+        mouse.click(coords=(x, y)); _t.sleep(0.4)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+        type_text(text); _t.sleep(wait)
+        send_keys("{ENTER}"); _t.sleep(0.6)
+
+    def set_combo_by_aid(aid, text):
+        c = win(refresh=True).child_window(auto_id=need(aid, "combo auto_id"),
+                                           control_type="ComboBox").wait("visible enabled", timeout=15)
+        c.set_focus(); _t.sleep(0.2)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+        type_text(text); _t.sleep(1.2)
+        send_keys("{ENTER}"); _t.sleep(0.5)
+
+    def set_edit_by_aid(aid, text):
+        c = win(refresh=True).child_window(auto_id=need(aid, "edit auto_id")).wait("visible enabled", timeout=15)
+        c.set_focus()
+        c.type_keys("^a{BACKSPACE}", set_foreground=True)
+        c.type_keys(str(text), with_spaces=True, set_foreground=True); _t.sleep(0.3)
+
+    def shot(name):
+        """Screenshot of the box screen to C:\\pact\\logs\\<name>.png (diagnostics; never fails a run)."""
+        try:
+            import subprocess
+            p = os.path.join(HERE, "logs", name + ".png").replace("'", "")
+            ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
+                  "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
+                  "$m=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($m); "
+                  "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $m.Save('%s')" % p)
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                           creationflags=0x08000000, timeout=30)
+            log("  screenshot ->", p)
+        except Exception as e:
+            log("  screenshot failed:", e)
+
+    def saved_banner(timeout=15):
+        """Read PACT's green 'Saved as ...' toast (Job -> "Saved as 'A003245'",
+        PMR -> "Saved as PMR-26-27/9727 [Posted]"). Returns (number, full_text) or (None, '')."""
+        end = _t.time() + timeout
+        while _t.time() < end:
+            try:
+                w = win(refresh=True); texts = []
+                for d in w.descendants(control_type="Text"):
+                    try:
+                        nm = (d.element_info.name or "").strip()
+                        if nm: texts.append((d.rectangle(), nm))
+                    except Exception: pass
+                for rc, nm in texts:
+                    if nm.lower().startswith("saved"):
+                        row = sorted([(r.left, t) for r, t in texts
+                                      if abs(r.top - rc.top) <= 8 and rc.left <= r.left <= rc.left + 700])
+                        full = " ".join(t for _, t in row)
+                        m = re.search(r"saved\s*as\s*'?([A-Za-z0-9][A-Za-z0-9/\-]*)", full, re.I)
+                        if m: return m.group(1), full
+            except Exception: pass
+            _t.sleep(0.7)
+        return None, ""
+
+    def save_form():
+        """Click the TOP-toolbar Save. CONFIRMED for the Add Jobs form: the toolbar Save is a Static
+        text LABEL and the clickable floppy icon sits ~10px ABOVE it; several 'Save' labels can be
+        on screen, and the lower ones only add a grid row -- so take the TOPMOST on-screen one."""
+        w = win(refresh=True)
+        saves = [d.rectangle() for d in onscreen(w, "Save")]
+        if not saves:
+            raise RuntimeError("no on-screen Save label found")
+        top = min(saves, key=lambda rc: rc.top)
+        mouse.click(coords=((top.left + top.right) // 2, top.top - 10)); _t.sleep(1.5)
+
+    def dismiss_message(where):
+        """PACT draws its own small message windows (an icon Button with an 'OK' Text under it).
+        One left open blocks every later run, so clear it and log what it said."""
+        try:
+            w = win(refresh=True)
+            for lab in onscreen(w, "OK", "Text") + onscreen(w, "Ok", "Text"):
+                r = lab.rectangle(); msg = ""; p = lab; box = None
+                for _ in range(6):
+                    try: p = p.parent()
+                    except Exception: break
+                    try:
+                        tx = [(x.element_info.name or "").strip() for x in p.descendants(control_type="Text")[:10]]
+                        tx = [t for t in tx if t and t.lower() != "ok"]
+                        if tx: msg = " | ".join(tx); box = p; break
+                    except Exception: pass
+                cx = (r.left + r.right) // 2
+                btns = [b for b in (box or w).descendants(control_type="Button")
+                        if b.rectangle().width() > 0 and b.rectangle().left - 4 <= cx <= b.rectangle().right + 4
+                        and -6 <= r.top - b.rectangle().bottom <= 40]
+                log("  PACT message (%s): %s -> OK" % (where, ascii(msg[:200])))
+                if btns:
+                    b = min(btns, key=lambda b: abs(r.top - b.rectangle().bottom))
+                    try: b.invoke()
+                    except Exception: b.click_input()
+                else:
+                    mouse.click(coords=(cx, r.top - 12))
+                _t.sleep(1.0); return True
+            return False
+        except Exception as e:
+            log("  message check failed:", e); return False
+
+    # ---------------- the flow ----------------
+    def by_aid(aid):
+        """Visible controls with this auto_id. PACT keeps INVISIBLE duplicates of the dialog's
+        button ids (4 x 'MaximiseBtn6', only one on screen): clicking a 0x0 one does nothing,
+        and the first visible one may belong to another panel -- CONFIRMED 2026-12-03, where a
+        blind click on 'MaximiseBtn6' hit a control at x=1190, far outside the dialog."""
+        return [d for d in win(refresh=True).descendants()
+                if (d.element_info.automation_id or "") == aid and d.rectangle().width() > 0]
+
+    def in_dialog(aid):
+        """Visible controls with this auto_id that sit INSIDE the location dialog's rectangle."""
+        dlg = by_aid(AID_LOC_DIALOG)
+        if not dlg:
+            raise RuntimeError("location dialog (%s) is not on screen" % AID_LOC_DIALOG)
+        r = dlg[0].rectangle()
+        out = []
+        for d in by_aid(aid):
+            q = d.rectangle()
+            if r.left <= q.left <= r.right and r.top <= q.top <= r.bottom: out.append(d)
+        if not out:
+            raise RuntimeError("%r not found inside the location dialog" % aid)
+        return out
+
+    def open_stock_issue():
+        """Open a FRESH 'Issued to Production' voucher, never depending on what was left on screen.
+        CONFIRMED route (2026-12-03): PRODUCTION ribbon tab -> 'Issued to Production' -> a modal
+        location dialog -> pick the Location (= our item_group) -> Ok -> the voucher form."""
+        w = win(refresh=True)
+        tabs = onscreen(w, RIBBON_TAB)
+        if not tabs:
+            raise RuntimeError("ribbon tab %r not found" % RIBBON_TAB)
+        max(tabs, key=lambda d: d.rectangle().top).click_input(); _t.sleep(1.5)
+        btns = onscreen(win(refresh=True), RIBBON_BTN)
+        if not btns:
+            raise RuntimeError("ribbon item %r not found" % RIBBON_BTN)
+        # CONFIRMED 2026-12-03: a ribbon item is an ICON with its text LABEL underneath, and
+        # clicking the label does nothing at all (two runs reported a successful click and no
+        # screen change). Click ~10px ABOVE the label, the same trick save_form() uses.
+        q = btns[0].rectangle()
+        mouse.click(coords=((q.left + q.right) // 2, max(0, q.top - 10))); _t.sleep(4.0)
+        dismiss_message("after opening Issued to Production")
+
+    def pick_location():
+        """Fill the modal dialog's Location with the queued item_group and press Ok. The combo is
+        an editable lookup, so TYPE the value (the box's clipboard has come through empty before).
+        CONFIRMED 2026-12-03: the dialog only appears when PACT has no location remembered for
+        this document -- the second time, the voucher form opened directly. So when there is no
+        dialog, set the form's own Location field (AID_FORM_LOC) instead."""
+        if not by_aid(AID_LOC_DIALOG):
+            log("  no location dialog - setting the form's Location field instead")
+            set_combo_by_aid(AID_FORM_LOC, item_group)
+            return
+        c = in_dialog(AID_LOCATION)[0]
+        c.click_input(); _t.sleep(0.5)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+        type_text(item_group); _t.sleep(1.5)
+        send_keys("{ENTER}"); _t.sleep(0.8)
+        in_dialog(AID_LOC_OK)[0].click_input(); _t.sleep(2.5)
+        if by_aid(AID_LOC_DIALOG):
+            raise RuntimeError("location dialog did not close after Ok (is %r a valid location?)" % item_group)
+
+    def close_location_dialog():
+        """Leave PACT as we found it if we bail out with the dialog still up. ESC does NOT dismiss
+        it (CONFIRMED 2026-12-03) -- its Close button has to be clicked, from inside the dialog."""
+        try:
+            if by_aid(AID_LOC_DIALOG):
+                in_dialog(AID_LOC_CLOSE)[0].click_input(); _t.sleep(1.5)
+        except Exception as e:
+            log("  could not close the location dialog:", e)
+
+    lines_out = []
+    voucher_no = None
+    try:
+        log("stock issue: PMR %s, %s, %d line(s), date %s" % (pmr_no, item_group, len(rows), DMY))
+        step("open Issued to Production", open_stock_issue)
+        step("Location = %s" % item_group, pick_location)
+        step("Date = %s" % DMY,            lambda: set_edit_by_aid(AID_DATE, DMY))
+        if AID_PMR_REF and pmr_no:
+            step("PMR ref = %s" % pmr_no,  lambda: set_edit_by_aid(AID_PMR_REF, pmr_no))
+
+        for i, l in enumerate(rows):
+            fy = None
+            if GRID["row1_y"] is not None and GRID["row_dy"] is not None:
+                fy = GRID["row1_y"] + i * GRID["row_dy"]
+            code  = str(l.get("materialCode") or "").strip()
+            batch = str(l.get("batchCode") or "").strip()
+            q     = qty(l.get("qty"))
+            step("row %d code %s"  % (i + 1, code),  lambda fy=fy, code=code:  cell_lookup(GRID["code_x"],  fy, code))
+            step("row %d qty %s"   % (i + 1, q),     lambda fy=fy, q=q:        cell_type(GRID["qty_x"],    fy, q))
+            if batch:
+                step("row %d batch %s" % (i + 1, batch), lambda fy=fy, batch=batch: cell_lookup(GRID["batch_x"], fy, batch))
+            lines_out.append({"materialCode": code, "batchCode": batch, "qty": q, "filled": True})
+
+        shot("stock_issue_filled")
+        if NOSAVE:
+            write_result("error", None, lines_out, note="SI_NOSAVE=1: form filled, Save skipped (nothing posted)")
+            return
+        if not ARM_POST:
+            write_result("error", None, lines_out,
+                         note="form filled; Save skipped because C:\\pact\\ARM_SI_POST is absent")
+            return
+
+        step("Save", save_form)
+        voucher_no, full = saved_banner()
+        if voucher_no:
+            ledger_put(dedupe, voucher_no)                  # record BEFORE anything else can fail
+            log("saved:", full)
+        dismiss_message("after Save")
+        if not voucher_no:
+            shot("stock_issue_no_number")
+            write_result("error", None, lines_out,
+                         note="Save clicked but no 'Saved as' number read - CHECK PACT before re-queueing")
+            return
+        write_result("ok", voucher_no, lines_out, note=full[:400])
+    except DesktopLocked as e:
+        close_location_dialog()
+        write_result("retry", voucher_no, lines_out, note="PACT desktop locked: %s" % e)
+    except Exception as e:
+        shot("stock_issue_fail")
+        close_location_dialog()      # a modal dialog left open blocks every other robot
+        write_result("error", voucher_no, lines_out, note="%s: %s" % (type(e).__name__, e))
+
+# ---------------------------------------------------------------- main
+def main():
+    try:                                    # connecting to the box sends Ctrl+C to this window
+        import signal; signal.signal(signal.SIGINT, signal.SIG_IGN)
+    except Exception: pass
+    if len(sys.argv) < 2:
+        write_result("error", None, [], note="no request file"); return
+    req = json.load(open(sys.argv[1], encoding="utf-8"))
+    log("request: PMR %s, %d lines, live=%s, arm_post=%s"
+        % (req.get("pmrNo"), len(req.get("lines") or []), LIVE, ARM_POST))
+    try:
+        (live_run if LIVE else dry_run)(req)
+    except Exception as e:
+        write_result("error", None, [], note="%s: %s" % (type(e).__name__, e))
+
+if __name__ == "__main__":
+    main()
