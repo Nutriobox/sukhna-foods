@@ -482,17 +482,32 @@ def live_run(req):
         Route from the operator's recording (2026-12-04):
             HOME ribbon -> Flows -> Production Process group -> tile 'Stock Issue Voucher'."""
         w = win(refresh=True)
-        tabs = onscreen(w, RIBBON_TAB)
-        if not tabs:
-            raise RuntimeError("ribbon tab %r not found" % RIBBON_TAB)
-        max(tabs, key=lambda d: d.rectangle().top).click_input(); _t.sleep(1.5)
-        # Open the Flows dashboard (it may already be the open tab, in which case the tile is there).
-        w = win(refresh=True)
-        if not onscreen(w, TILE_NAME):
-            fl = onscreen(w, FLOWS_BTN)
-            if not fl:
-                raise RuntimeError("%r button not found on the %s ribbon" % (FLOWS_BTN, RIBBON_TAB))
-            click_above_label(fl[0], wait=3.5)
+        # If the Flows dashboard is already showing, go straight for the tile: clicking HOME or the
+        # Flows button when we do not need to is what navigated AWAY from it in earlier runs.
+        if find_tile(w) is None:
+            tabs = onscreen(w, RIBBON_TAB)
+            if not tabs:
+                raise RuntimeError("ribbon tab %r not found" % RIBBON_TAB)
+            max(tabs, key=lambda d: d.rectangle().top).click_input(); _t.sleep(1.5)
+            w = win(refresh=True)
+            if find_tile(w) is None:
+                # A Flows DOCUMENT tab in the strip under the ribbon (y < 150) is the reliable way
+                # back; the ribbon's Flows button has never opened the dashboard under automation.
+                strip = [d for d in onscreen(w, FLOWS_BTN) if d.rectangle().top < 150
+                         and d.rectangle().top > 110]
+                if strip:
+                    q = strip[0].rectangle()
+                    mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(3.5)
+                else:
+                    fl = onscreen(w, FLOWS_BTN)
+                    if not fl:
+                        raise RuntimeError("%r not found on the %s ribbon" % (FLOWS_BTN, RIBBON_TAB))
+                    click_above_label(fl[0], wait=4.0)
+                # The dashboard draws ~40 tiles and is slow; wait for one rather than failing early.
+                for _i in range(8):
+                    w = win(refresh=True)
+                    if find_tile(w) is not None: break
+                    _t.sleep(3.0)
         tile = find_tile(win(refresh=True))
         if tile is None:
             raise RuntimeError("Flows tile not found: no Buttons under the %r header" % TILE_GROUP)
