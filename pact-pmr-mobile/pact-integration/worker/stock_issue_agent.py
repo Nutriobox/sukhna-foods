@@ -1144,6 +1144,11 @@ def live_run(req):
                 mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(0.4)
                 send_keys("^a{BACKSPACE}"); type_text(pmr_no); send_keys("{ENTER}"); _t.sleep(3.0)
                 log("    searched %r in the PMR list" % pmr_no)
+                # With one match, Enter PICKS the PMR and Link Info opens straight away
+                # (CONFIRMED 2026-12-04 18:06) -- then there is nothing to tick here.
+                if grid_with("Link Value", timeout=6) is not None:
+                    log("    linked", pmr_doc, "(Enter picked it)")
+                    return
             hit = None
             for _ in range(3):
                 for it in sgrid.descendants(control_type="DataItem"):
