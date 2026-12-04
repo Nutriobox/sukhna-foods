@@ -785,15 +785,22 @@ def live_run(req):
             """Open the lookup list of row n's `col` cell and walk it to `target` (case-insensitive).
             sorted_list: stride search; otherwise a one-row-at-a-time walk (short lists)."""
             ed = cell_editor(n, col)
-            def k():
+            def raw():
                 try: return (ed.iface_value.CurrentValue or "").strip().upper()
                 except Exception: return ""
+            # A BLANK value shows up after running past the last row (CONFIRMED in probes and run
+            # 11), so for the stride search a blank counts as "beyond everything" -> step back.
+            def k():
+                v = raw()
+                return v if (v or not sorted_list) else "￿"
             t = target.strip().upper()
             send_keys("{F4}"); _t.sleep(2.5)
             send_keys("{DOWN}"); _t.sleep(0.4)
+            trail = []
             def move(key, n_):
                 before = k(); send_keys("{%s %d}" % (key, n_)); _t.sleep(0.5 + n_ * 0.004)
-                return k() != before
+                after = k(); trail.append("%s%d:%s" % (key[0], n_, raw() or "''"))
+                return after != before
             if sorted_list:
                 for n_ in (200, 40, 8, 1):
                     while k() < t:
@@ -807,7 +814,8 @@ def live_run(req):
                 for _ in range(300):
                     if k() == t: break
                     if not move("DOWN", 1): break
-            got = k()
+            got = raw()
+            if trail: log("    %s seek: %s" % (col, " ".join(trail[-40:])))
             if got != t:
                 send_keys("{ESC}"); _t.sleep(0.6)
                 raise RuntimeError("%r not found in the %s list (stopped at %r)" % (target, col, got))
