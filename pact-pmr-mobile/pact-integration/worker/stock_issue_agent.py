@@ -444,31 +444,35 @@ def live_run(req):
             log("  message check failed:", e); return False
 
     def guard_prompts(where):
-        """PACT Yes/No questions. "Do you want Load Document?" (raised when focus leaves Doc No)
-        is ALWAYS answered No -- Yes loads an existing voucher into this form. Any other Yes/No
-        question stops the run: the robot must not guess. The question is its OWN top-level
-        window (CONFIRMED 2026-12-04 run 9: searching inside the main window missed it and the
-        run hung behind it), so every window of the PACT process is searched. Answered with the
-        MOUSE only: the prompt opens with focus on Yes, so a stray Enter would load the voucher."""
-        import ctypes
-        pid = ctypes.c_ulong()
-        ctypes.windll.user32.GetWindowThreadProcessId(_pact_hwnd_sized(), ctypes.byref(pid))
-        for top in Desktop(backend="uia").windows(process=pid.value):
+        """Answer any PACT Yes/No prompt with NO. CONFIRMED 2026-12-04 (runs 8-10): leaving the Doc
+        No field pops "Info - Do you want Load Document?" INSIDE the main window; its question is
+        not exposed to UI Automation, only the two labels are (Text 'Yes' at x656, 'No' at x699,
+        same line, icon buttons just above). Yes would load an EXISTING voucher into the form, and
+        the prompt opens with focus on Yes, so it is answered with the MOUSE on No. No is the safe
+        answer to every PACT question the robot could trigger (don't load / save / delete)."""
+        for _ in range(3):
+            w = win(refresh=True)
+            yes = onscreen(w, "Yes", "Text"); no = onscreen(w, "No", "Text")
+            pair = None
+            for n_ in no:
+                rn = n_.rectangle()
+                for y_ in yes:
+                    ry = y_.rectangle()
+                    if abs(ry.top - rn.top) <= 6 and 0 < rn.left - ry.left < 140:
+                        pair = rn; break
+                if pair: break
+            if not pair: return
+            near = []
             try:
-                texts = [x for x in top.descendants(control_type="Text")
-                         if x.rectangle().width() > 0]
-            except Exception:
-                continue
-            names = [(x.element_info.name or "").strip() for x in texts]
-            q = [t for t in names if t.endswith("?")]
-            nos = [x for x in texts if (x.element_info.name or "").strip() == "No"]
-            if not q or not nos: continue
-            if any("load document" in t.lower() for t in q):
-                r = nos[0].rectangle(); cx = (r.left + r.right) // 2
-                log("  PACT asked %r (%s) -> No" % (q[:2], where))
-                mouse.click(coords=(cx, r.top - 12)); _t.sleep(1.5)
-                continue
-            raise RuntimeError("PACT is asking %r (%s) - stopping rather than guessing" % (q[:2], where))
+                for x in w.descendants(control_type="Text"):
+                    r = x.rectangle(); nm = (x.element_info.name or "").strip()
+                    if nm and nm not in ("Yes", "No") and pair.left - 450 < r.left < pair.right + 150                             and pair.top - 160 < r.top < pair.top:
+                        near.append(nm)
+            except Exception: pass
+            log("  PACT Yes/No prompt (%s) near %r -> No" % (where, near[:4]))
+            cx = (pair.left + pair.right) // 2
+            mouse.click(coords=(cx, pair.top - 12)); _t.sleep(1.5)
+        raise RuntimeError("a PACT Yes/No prompt would not go away (%s)" % where)
 
     # ---------------- the flow ----------------
     def by_aid(aid):
