@@ -452,6 +452,15 @@ def live_run(req):
         answer to every PACT question the robot could trigger (don't load / save / delete)."""
         for _ in range(3):
             w = win(refresh=True)
+            try:
+                nob = [b for b in w.descendants(control_type="Button")
+                       if (b.element_info.automation_id or "") == "PART_NoButton" and b.rectangle().width() > 0]
+            except Exception: nob = []
+            if nob:
+                log("  PACT Yes/No prompt (%s) -> No" % where)
+                q = nob[0].rectangle()
+                mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(1.5)
+                continue
             yes = onscreen(w, "Yes", "Text"); no = onscreen(w, "No", "Text")
             pair = None
             for n_ in no:
@@ -670,7 +679,15 @@ def live_run(req):
         step("clear leftover prompts", lambda: guard_prompts("start"))
         step("open Stock Issue Voucher", open_stock_issue)
         step("Item Group = %s" % item_group, pick_location)
-        step("Doc Date = %s" % DMY,        lambda: set_date_at(DATE_POS[0], DATE_POS[1], DMY))
+        # The new voucher opens with focus in Doc No, and LEAVING Doc No raises "Do you want Load
+        # Document?" (CONFIRMED 2026-12-04, si_prompt_probe). Leave it now, on purpose, by clicking
+        # the harmless Narration box, and answer No -- after that it does not come back.
+        def _leave_docno():
+            x, y = _xy(0.1347, 0.3880)
+            mouse.click(coords=(x, y)); _t.sleep(1.5)
+            guard_prompts("leaving Doc No")
+        step("leave Doc No", _leave_docno)
+        step("Doc Date = %s" % DMY,        lambda: (set_date_at(DATE_POS[0], DATE_POS[1], DMY), guard_prompts("date")))
         # Narration (fx 0.1347, fy 0.3880, a plain text box) carries the PMR number, so every
         # voucher this robot makes can be traced back to its PMR and its app challan from PACT.
         if pmr_no:
@@ -769,6 +786,7 @@ def live_run(req):
             """Put the cell into edit mode and return its Edit element (retrying the click / F2)."""
             pt = click_cell(n, col)
             for how in ("look", "click", "f2"):
+                guard_prompts("row %d %s edit" % (n, col))
                 if how == "click": mouse.click(coords=pt); _t.sleep(0.8)
                 if how == "f2": send_keys("{F2}"); _t.sleep(0.8)
                 _, c = grid_cell(n, col)
@@ -795,14 +813,24 @@ def live_run(req):
                 return v if (v or not sorted_list) else "￿"
             t = target.strip().upper()
             send_keys("{F4}"); _t.sleep(2.5)
-            send_keys("{DOWN}"); _t.sleep(0.4)
             trail = []
+            if sorted_list:
+                # From the unselected state UP lands on the LAST row (SF / RM codes live near the
+                # end of the ~2400-row list); fall back to the first row if it does not.
+                send_keys("{UP}"); _t.sleep(0.8)
+                trail.append("start-up:%s" % (raw() or "''"))
+                if not raw():
+                    send_keys("{DOWN}"); _t.sleep(0.8); trail.append("start-down:%s" % (raw() or "''"))
+            else:
+                send_keys("{DOWN}"); _t.sleep(0.4)
             def move(key, n_):
-                before = k(); send_keys("{%s %d}" % (key, n_)); _t.sleep(0.5 + n_ * 0.004)
+                before = k(); send_keys("{%s %d}" % (key, n_)); _t.sleep(0.8 + n_ * 0.01)
+                if not raw():                       # a blank can be the list still scrolling
+                    _t.sleep(1.5)
                 after = k(); trail.append("%s%d:%s" % (key[0], n_, raw() or "''"))
                 return after != before
             if sorted_list:
-                for n_ in (200, 40, 8, 1):
+                for n_ in (100, 20, 4, 1):
                     while k() < t:
                         if not move("DOWN", n_): break
                     while k() > t and n_ > 1:
