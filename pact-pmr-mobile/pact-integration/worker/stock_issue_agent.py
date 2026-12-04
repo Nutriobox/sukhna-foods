@@ -1342,7 +1342,19 @@ def live_run(req):
                 m = re.search(r"/(\d{2})(\d{2})(\d{2})\d{2}$", bc)
                 return "%s/%s/20%s" % m.groups() if m else None
             items_ = [it for it in bgrid.descendants(control_type="DataItem") if it.rectangle().height() > 0]
-            for bcode, bq in batches:
+            scanned = False
+            if len(batches) == 1:
+                # The operator's way FIRST: scan the label "<code>_<batch>_<qty>" into Scan Batch
+                # (CONFIRMED 18:33). It needs no row match -- and rows cannot always be matched:
+                # decanted lots carry the decanting voucher's Doc Date, not the batch-code date
+                # (job 4, De-Canting Area, 2026-12-04 19:23).
+                bcode0, bq0 = batches[0]
+                qs0 = ("%f" % bq0).rstrip("0").rstrip(".")
+                for label in ("%s_%s_%s" % (code, bcode0, qs0), "%s_%s" % (code, bcode0)):
+                    scan_box(box, label)
+                    if footer_ok(box, total): scanned = True; break
+                if not scanned: log("    Scan Batch did not allocate - looking for the row to type into")
+            for bcode, bq in ([] if scanned else batches):
                 row = None
                 for it in items_:
                     tx = [t.upper() for t in row_texts(it)] + [t.upper() for t in combo_texts(it)]
@@ -1364,18 +1376,6 @@ def live_run(req):
                     if abs(r.left - qh.left) <= 3 and abs(r.right - qh.right) <= 3: cell = r; break
                 if cell is None: raise RuntimeError("no Quantity cell on batch row %s" % bcode)
                 cpt = ((cell.left + cell.right) // 2, (cell.top + cell.bottom) // 2)
-                if len(batches) == 1:
-                    # The operator's way: SCAN THE LABEL into "Scan Batch" -- it reads
-                    # "<product code>_<batch code>" (recording 16:16: "RM0291_RD0200/1..."), and
-                    # PACT puts the line's quantity on that batch's row. The bare batch code is
-                    # ignored (CONFIRMED 18:26). Try the label form, then with the quantity too.
-                    qs = ("%f" % bq).rstrip("0").rstrip(".")
-                    # CONFIRMED 18:33: "CODE_BATCH_QTY" allocates; plain "CODE_BATCH" did not.
-                    for label in ("%s_%s_%s" % (code, bcode, qs), "%s_%s" % (code, bcode)):
-                        scan_box(box, label)
-                        if footer_ok(box, total): break
-                    if footer_ok(box, total): break
-                    log("    Scan Batch did not allocate - typing the quantity instead")
                 # Typing into the Quantity cell: a single click did not open it (CONFIRMED 18:20).
                 mouse.double_click(coords=cpt); _t.sleep(0.6)
                 send_keys("^a{BACKSPACE}"); type_text(("%f" % bq).rstrip("0").rstrip(".")); _t.sleep(0.3)
