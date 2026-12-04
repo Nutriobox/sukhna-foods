@@ -451,6 +451,32 @@ def live_run(req):
         q = el.rectangle()
         mouse.click(coords=((q.left + q.right) // 2, max(0, q.top - gap))); _t.sleep(wait)
 
+    def find_tile(w):
+        """A Flows tile has NO accessible name -- they are unnamed Buttons drawn in a grid, which is
+        why searching by name never matches. Anchor on the group's header Text, take the Buttons
+        below it, group them into rows by top, and index: Stock Issue Voucher is row 2, column 1."""
+        hdr = onscreen(w, TILE_GROUP)
+        if not hdr:
+            return None
+        hr = hdr[0].rectangle()
+        btns = []
+        for d in w.descendants(control_type="Button"):
+            try:
+                q = d.rectangle()
+                if q.width() <= 0 or q.height() <= 0: continue
+                if not (hr.left - 10 <= q.left <= hr.left + 200): continue
+                if q.top <= hr.bottom: continue
+                btns.append(d)
+            except Exception: pass
+        if not btns:
+            return None
+        tops = sorted(set(b.rectangle().top for b in btns))
+        if len(tops) < TILE_ROW:
+            return None
+        want = tops[TILE_ROW - 1]
+        same = sorted([b for b in btns if b.rectangle().top == want], key=lambda b: b.rectangle().left)
+        return same[TILE_COL - 1] if len(same) >= TILE_COL else None
+
     def open_stock_issue():
         """Open a FRESH Stock Issue Voucher, never depending on what was left on screen.
         Route from the operator's recording (2026-12-04):
@@ -467,10 +493,11 @@ def live_run(req):
             if not fl:
                 raise RuntimeError("%r button not found on the %s ribbon" % (FLOWS_BTN, RIBBON_TAB))
             click_above_label(fl[0], wait=3.5)
-        tile = onscreen(win(refresh=True), TILE_NAME)
-        if not tile:
-            raise RuntimeError("Flows tile %r not found (is the Production Process group scrolled out?)" % TILE_NAME)
-        click_above_label(tile[0], wait=4.0)
+        tile = find_tile(win(refresh=True))
+        if tile is None:
+            raise RuntimeError("Flows tile not found: no Buttons under the %r header" % TILE_GROUP)
+        q = tile.rectangle()
+        mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(5.0)
         dismiss_message("after opening the Stock Issue Voucher tile")
 
     def pick_location():
