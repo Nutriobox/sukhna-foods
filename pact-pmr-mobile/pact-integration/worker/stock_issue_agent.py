@@ -920,7 +920,9 @@ def live_run(req):
                 if not raw():
                     send_keys("{DOWN}"); _t.sleep(0.8); trail.append("start-down:%s" % (raw() or "''"))
             else:
-                send_keys("{DOWN}"); _t.sleep(0.4)
+                # Short lists (Warehouse, 16 rows): go to the TOP first -- a line that already shows
+                # "Dry Store" would otherwise start below "De-Canting Area" and never reach it.
+                send_keys("{UP 40}"); _t.sleep(0.8)
             def move(key, n_):
                 before = k(); send_keys("{%s %d}" % (key, n_)); _t.sleep(0.8 + n_ * 0.01)
                 if not raw():                       # a blank can be the list still scrolling
@@ -1177,10 +1179,49 @@ def live_run(req):
         for l in rows:
             code = str(l.get("materialCode") or "").strip().upper()
             if not code: continue
-            g = want.setdefault(code, {"qty": 0.0, "batches": []})
+            g = want.setdefault(code, {"qty": 0.0, "batches": [], "warehouse": ""})
             q_ = float(qty(l.get("qty")))
             g["qty"] += q_
             g["batches"].append((str(l.get("batchCode") or "").strip(), q_))
+            if not g["warehouse"]:
+                g["warehouse"] = str(l.get("warehouse") or "").strip()
+
+        _inv = {}
+        def batch_stores(code, bcode):
+            """{warehouse: qty} holding this batch, from the same stock feed the app scans against
+            (/api/inventory). Used when the app did not send the batch's warehouse."""
+            if "rows" not in _inv:
+                try:
+                    import urllib.request
+                    raw_ = urllib.request.urlopen("https://opsdashboard.sukhnafoods.com/api/inventory", timeout=60).read()
+                    d_ = json.loads(raw_.decode("utf-8"))
+                    _inv["rows"] = d_.get("data") if isinstance(d_.get("data"), list) else next((v for v in d_.values() if isinstance(v, list)), [])
+                except Exception as e:
+                    log("    stock feed unavailable:", e); _inv["rows"] = []
+            out = {}
+            for r_ in _inv["rows"]:
+                try:
+                    if str(r_.get("code", "")).upper() == code.upper() and str(r_.get("batch", "")).upper() == bcode.upper():
+                        wh = str(r_.get("warehouse") or "").strip()
+                        if wh and wh != "-": out[wh] = out.get(wh, 0.0) + float(r_.get("qty") or 0)
+                except Exception: pass
+            return out
+
+        def choose_store(n, code, g):
+            """The warehouse the line must issue from: the store that holds the scanned batch
+            (user decision 2026-12-04: "use its warehouse"). Keeps the PMR's own store when the
+            batch is there in enough quantity."""
+            current = cell_value(n, "Warehouse").strip()
+            if g.get("warehouse"):
+                return current, g["warehouse"]
+            bcode, bq = g["batches"][0]
+            stores = batch_stores(code, bcode)
+            log("    %s %s held in: %s (line shows %r)" % (code, bcode, stores, current))
+            if not stores: return current, current
+            if current and stores.get(current, 0) >= g["qty"] - 1e-6: return current, current
+            enough = {w: q for w, q in stores.items() if q >= g["qty"] - 1e-6}
+            pool = enough or stores
+            return current, max(pool, key=pool.get)
 
         def pick_link_lines():
             lgrid = grid_with("Link Value")
@@ -1223,6 +1264,17 @@ def live_run(req):
             return out
 
         def batch_lines(n, code, total, batches):
+            g_ = want[code]
+            current, store = choose_store(n, code, g_)
+            if store and store.upper() != current.upper():
+                if len(batches) > 1:
+                    raise RuntimeError("%s: batches from more than one store are not handled" % code)
+                log("    line %d: switching Warehouse %r -> %r (where %s is)" % (n, current, store, batches[0][0]))
+                pick_from_list(n, "Warehouse", store, sorted_list=False)
+                still = cell_value(n, "Product Code").upper()
+                if still != code.upper():
+                    raise RuntimeError("changing the Warehouse cleared line %d (Product Code now %r)" % (n, still))
+                scroll_home()
             show_col("Qty")
             pt = click_cell(n, "Qty")
             mouse.click(coords=pt); _t.sleep(0.6)            # second click: edit mode (operator's way)
