@@ -950,7 +950,19 @@ def main():
     log("request: PMR %s, %d lines, live=%s, arm_post=%s"
         % (req.get("pmrNo"), len(req.get("lines") or []), LIVE, ARM_POST))
     try:
-        (live_run if LIVE else dry_run)(req)
+        if LIVE and os.environ.get("SI_TAKE_LOCK") == "1":
+            # Launched directly (supervised test task), NOT by stock_issue_watcher -- which already
+            # holds PACT_UI_BUSY for the agent. Take the lock ourselves so a PMR or dispatch robot
+            # and this run never drive PACT at the same time (2026-12-04: a test started while
+            # pmr_agent was mid-job and had to be stopped).
+            sys.path.insert(0, HERE)
+            import pact_lock
+            with pact_lock.pact_ui(log, "stock issue (direct)", max_wait=60 * 60) as got:
+                if not got:
+                    write_result("retry", None, [], note="PACT stayed busy for an hour"); return
+                live_run(req)
+        else:
+            (live_run if LIVE else dry_run)(req)
     except Exception as e:
         write_result("error", None, [], note="%s: %s" % (type(e).__name__, e))
 
