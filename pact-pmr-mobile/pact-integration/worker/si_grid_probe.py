@@ -156,23 +156,24 @@ def main():
         mid = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
         if not (gr.left < mid[0] < gr.right and gr.top < mid[1] < gr.bottom):
             log("cell not visible"); return
-        eds = []
-        for attempt, how in enumerate(("click", "click", "f2")):
+        from pywinauto.uia_defines import IUIA
+        from pywinauto.uia_element_info import UIAElementInfo
+        from pywinauto.controls.uiawrapper import UIAWrapper
+        def focused():
+            return UIAWrapper(UIAElementInfo(IUIA().iuia.GetFocusedElement()))
+        def val():
+            try:
+                f = focused()
+                try: return f.iface_value.CurrentValue
+                except Exception: return f.window_text()
+            except Exception as e: return "?%s" % e
+        for how in ("click", "click", "f2"):
             if how == "click": mouse.click(coords=mid)
             else: send_keys("{F2}")
             time.sleep(1.0)
-            c = cell(Desktop(backend="uia").window(handle=h), i, col)
-            eds = c.descendants(control_type="Edit")
-            log("enter edit by", how, "-> edits", len(eds))
-            if eds: break
-        log("edits in cell:", len(eds))
-        if not eds: shot("noedit"); return
-        ed = eds[0]
-        def val():
-            try: return ed.iface_value.CurrentValue
-            except Exception:
-                try: return ed.window_text()
-                except Exception as e: return "?%s" % e
+            f = focused(); fi = f.element_info
+            log("after", how, "focus:", fi.control_type, fi.class_name, repr(fi.automation_id), f.rectangle(), "val", repr(val()))
+            if fi.control_type in ("Edit", "ComboBox"): break
         log("start value:", repr(val()))
         send_keys("{F4}"); time.sleep(3.0); log("after F4:", repr(val()))
         send_keys("{DOWN}"); time.sleep(0.4); log("first row:", repr(val()))
