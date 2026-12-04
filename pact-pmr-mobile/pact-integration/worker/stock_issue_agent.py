@@ -557,10 +557,31 @@ def live_run(req):
         # If the Flows dashboard is already showing, go straight for the tile: clicking HOME or the
         # Flows button when we do not need to is what navigated AWAY from it in earlier runs.
         if find_tile(w) is None:
-            tabs = onscreen(w, RIBBON_TAB)
-            if not tabs:
-                raise RuntimeError("ribbon tab %r not found" % RIBBON_TAB)
-            max(tabs, key=lambda d: d.rectangle().top).click_input(); _t.sleep(1.5)
+            # HOME ribbon: click its small header and CONFIRM the ribbon switched by seeing the
+            # DashBoard group's "Flows" label (y < 110). CONFIRMED 2026-12-04 17:34: one click left
+            # PROCUREMENT & SALES selected and the run went nowhere.
+            def ribbon_flows():
+                return [d for d in onscreen(win(refresh=True), FLOWS_BTN) if 40 < d.rectangle().top < 110]
+            for how in range(3):
+                if ribbon_flows(): break
+                hdrs = [d for d in onscreen(win(refresh=True), RIBBON_TAB)
+                        if d.rectangle().height() < 40 and d.rectangle().top < 40]
+                if not hdrs: raise RuntimeError("ribbon tab %r not found" % RIBBON_TAB)
+                h_ = hdrs[-1]
+                try:
+                    if how == 0: h_.click_input()
+                    elif how == 1:
+                        q = h_.rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2))
+                    else:
+                        e = h_
+                        for _ in range(3):
+                            if e.element_info.control_type == "TabItem":
+                                e.iface_selection_item.Select(); break
+                            e = e.parent()
+                except Exception as ex:
+                    log("  HOME select attempt %d: %s" % (how + 1, ex))
+                _t.sleep(1.5)
+            log("  HOME ribbon showing:", bool(ribbon_flows()))
             w = win(refresh=True)
             if find_tile(w) is None:
                 # A Flows DOCUMENT tab in the strip under the ribbon (y < 150) is the reliable way
@@ -581,7 +602,18 @@ def live_run(req):
                     q = pane[0].rectangle()
                     mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(3.5)
                 elif ribbon:
-                    click_above_label(ribbon[0], wait=4.0)
+                    # Press the ribbon button itself through UI Automation (pmr_agent's proven way):
+                    # the Button whose box holds the label or sits just above it; mouse as fallback.
+                    lr = ribbon[0].rectangle(); cx = (lr.left + lr.right) // 2
+                    own = [b for b in win(refresh=True).descendants(control_type="Button")
+                           if b.rectangle().width() > 0 and b.rectangle().left - 4 <= cx <= b.rectangle().right + 4
+                           and (b.rectangle().top <= lr.top <= b.rectangle().bottom or 0 <= lr.top - b.rectangle().bottom <= 40)]
+                    done_ = False
+                    if own:
+                        try: min(own, key=lambda b: abs(lr.top - b.rectangle().bottom)).invoke(); done_ = True; _t.sleep(4.0)
+                        except Exception as ex: log("  Flows invoke failed:", ex)
+                    if not done_: click_above_label(ribbon[0], wait=4.0)
+                    log("  pressed ribbon Flows (%s)" % ("invoke" if done_ else "mouse"))
                 else:
                     raise RuntimeError("%r not found (tab strip, Dash Board pane or ribbon)" % FLOWS_BTN)
                 # The dashboard draws ~40 tiles and is slow; wait for one rather than failing early.
