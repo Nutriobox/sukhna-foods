@@ -575,6 +575,30 @@ def live_run(req):
         q = tile.rectangle()
         mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(5.0)
         dismiss_message("after opening the Stock Issue Voucher tile")
+        # Nothing below may type a single key until we KNOW the voucher is what is showing:
+        # CONFIRMED 2026-12-04 14:47 -- after a PMR run the tile click left PACT on another
+        # screen and the coordinate steps typed Item Group / date / narration into it.
+        for _i in range(6):
+            if by_aid(AID_LOC_DIALOG) or on_voucher_form(): return
+            _t.sleep(2.5)
+        raise RuntimeError("the Stock Issue Voucher did not open (no Voucher Prefix dialog, no voucher form)")
+
+    def on_voucher_form():
+        """True only when the Stock Issue Voucher FORM is the visible document: its big title
+        'Stock Issue Voucher' (below the tab strip) and its line grid GrdBody are both on screen."""
+        w = win(refresh=True)
+        titles = [d for d in onscreen(w, "Stock Issue Voucher", "Text")
+                  if 150 <= d.rectangle().top <= 230 and d.rectangle().left < 300]
+        if not titles: return False
+        try:
+            return any((d.element_info.automation_id or "") == "GrdBody" and d.rectangle().width() > 0
+                       for d in w.descendants(control_type="DataGrid"))
+        except Exception:
+            return False
+
+    def require_voucher_form(where):
+        if not on_voucher_form():
+            raise RuntimeError("not on the Stock Issue Voucher form (%s) - typed nothing" % where)
 
     # The "Extra Fields" row: Location 0.0736 | Item Group 0.1999 | Production Date 0.3261, at
     # fy 0.5192. Addressed by position because the auto_ids there do not survive a PACT restart.
@@ -646,6 +670,7 @@ def live_run(req):
             # belongs; Location is a separate field ("Factory") and must not be overwritten.
             # BY POSITION, not by auto_id: the 5697xx ids are generated per PACT session and were
             # already dead after one restart (CONFIRMED 2026-12-04: lookup timed out).
+            require_voucher_form("before Item Group")
             log("  no Voucher Prefix dialog - setting Item Group on the form")
             set_combo_at(EXTRA["item_group_x"], EXTRA["row_y"], item_group)
             return
@@ -683,6 +708,7 @@ def live_run(req):
         # Document?" (CONFIRMED 2026-12-04, si_prompt_probe). Leave it now, on purpose, by clicking
         # the harmless Narration box, and answer No -- after that it does not come back.
         def _leave_docno():
+            require_voucher_form("after the Voucher Prefix dialog")
             x, y = _xy(0.1347, 0.3880)
             mouse.click(coords=(x, y)); _t.sleep(1.5)
             guard_prompts("leaving Doc No")
