@@ -1311,9 +1311,14 @@ def live_run(req):
                 if cell is None: raise RuntimeError("no Quantity cell on batch row %s" % bcode)
                 cpt = ((cell.left + cell.right) // 2, (cell.top + cell.bottom) // 2)
                 if len(batches) == 1:
-                    # The operator's way: the batch code into "Scan Batch" + Enter allocates the
-                    # line's quantity to that batch (recording 16:16, Tata Salt "1200 of 1200").
-                    scan_box(box, bcode)
+                    # The operator's way: SCAN THE LABEL into "Scan Batch" -- it reads
+                    # "<product code>_<batch code>" (recording 16:16: "RM0291_RD0200/1..."), and
+                    # PACT puts the line's quantity on that batch's row. The bare batch code is
+                    # ignored (CONFIRMED 18:26). Try the label form, then with the quantity too.
+                    qs = ("%f" % bq).rstrip("0").rstrip(".")
+                    for label in ("%s_%s" % (code, bcode), "%s_%s_%s" % (code, bcode, qs)):
+                        scan_box(box, label)
+                        if footer_ok(box, total): break
                     if footer_ok(box, total): break
                     log("    Scan Batch did not allocate - typing the quantity instead")
                 # Typing into the Quantity cell: a single click did not open it (CONFIRMED 18:20).
