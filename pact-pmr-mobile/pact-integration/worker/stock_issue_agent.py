@@ -560,6 +560,39 @@ def live_run(req):
         send_keys(str(val), with_spaces=True); _t.sleep(0.3)
         send_keys("{TAB}"); _t.sleep(0.5)
 
+    def combo_walk(c, target, limit=60):
+        """Pick `target` in a PACT lookup combo `c` (a short list, e.g. Item Group's 12 entries):
+        F4 opens it, then UP to the top and DOWN through it reading the combo's Edit until it
+        shows the target (case-insensitive); Enter commits. Raises if the target is not there."""
+        t = target.strip().upper()
+        def read():
+            try:
+                eds = c.descendants(control_type="Edit")
+                if eds:
+                    v = eds[0].iface_value.CurrentValue
+                    if v: return v.strip().upper()
+            except Exception: pass
+            try: return (c.window_text() or "").strip().upper()
+            except Exception: return ""
+        c.click_input(); _t.sleep(0.6)
+        send_keys("{F4}"); _t.sleep(1.5)
+        if read() != t:
+            send_keys("{UP %d}" % limit); _t.sleep(0.8)
+            seen = []; last = None; same = 0
+            for _ in range(limit):
+                v = read(); seen.append(v)
+                if v == t: break
+                if v == last:
+                    same += 1
+                    if same >= 3: break
+                else: same = 0; last = v
+                send_keys("{DOWN}"); _t.sleep(0.3)
+            if read() != t:
+                send_keys("{ESC}"); _t.sleep(0.5)
+                raise RuntimeError("%r not in the list (saw %s)" % (target, sorted(set(seen))[:20]))
+        send_keys("{ENTER}"); _t.sleep(1.0)
+        log("  picked", repr(target), "->", repr(read()))
+
     def pick_location():
         """Fill the "Voucher Prefix" dialog and press Ok. It has TWO combos: Item Group (where the
         queued item_group goes -- Dry Store / Cold Store) and Location (Factory in the recording).
@@ -583,10 +616,9 @@ def live_run(req):
         combos = sorted(in_dialog(AID_LOCATION), key=lambda d: d.rectangle().left)
         c = combos[0]
         log("  Item Group combo at", c.rectangle(), "(of %d)" % len(combos))
-        c.click_input(); _t.sleep(0.5)
-        send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
-        type_text(item_group); _t.sleep(1.5)
-        send_keys("{ENTER}"); _t.sleep(0.8)
+        # Typing into this lookup is unreliable (it worked on runs 5-6, was discarded on run 7):
+        # open the list and arrow to the value, reading the combo's Edit as we go.
+        combo_walk(c, item_group)
         in_dialog(AID_LOC_OK)[0].click_input(); _t.sleep(2.5)
         if by_aid(AID_LOC_DIALOG):
             raise RuntimeError("location dialog did not close after Ok (is %r a valid location?)" % item_group)
