@@ -443,6 +443,25 @@ def live_run(req):
         except Exception as e:
             log("  message check failed:", e); return False
 
+    def guard_prompts(where):
+        """PACT Yes/No questions. "Do you want Load Document?" (raised when focus leaves Doc No)
+        is ALWAYS answered No -- Yes loads an existing voucher into this form. Any other Yes/No
+        question stops the run: the robot must not guess."""
+        w = win(refresh=True)
+        nos = onscreen(w, "No", "Text")
+        if not nos: return
+        texts = [(x.element_info.name or "").strip() for x in w.descendants(control_type="Text")]
+        q = [t for t in texts if t.endswith("?")]
+        if any("load document" in t.lower() for t in q):
+            lab = nos[0]; r = lab.rectangle(); cx = (r.left + r.right) // 2
+            log("  PACT asked %r (%s) -> No" % (q[:2], where))
+            mouse.click(coords=(cx, r.top - 12)); _t.sleep(1.2)
+            if onscreen(win(refresh=True), "No", "Text"):
+                raise RuntimeError("could not dismiss the Load Document prompt")
+            return
+        if q:
+            raise RuntimeError("PACT is asking %r (%s) - stopping rather than guessing" % (q[:2], where))
+
     # ---------------- the flow ----------------
     def by_aid(aid):
         """Visible controls with this auto_id. PACT keeps INVISIBLE duplicates of the dialog's
@@ -647,8 +666,10 @@ def live_run(req):
                 x, y = _xy(0.1347, 0.3880)
                 mouse.click(coords=(x, y)); _t.sleep(0.4)
                 send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
-                type_text(note_txt); _t.sleep(0.3)
-                send_keys("{TAB}"); _t.sleep(0.4)
+                type_text(note_txt); _t.sleep(0.4)
+                # NO {TAB} here: it wraps focus round to Doc No, and leaving Doc No makes PACT ask
+                # "Do you want Load Document?" (CONFIRMED 2026-12-04, run 8 -- Yes would open an
+                # EXISTING voucher). Focus stays in Narration; the grid click leaves it harmlessly.
             step("Narration = %s" % note_txt, _narr)
 
         # ---- one grid row per queued line -------------------------------------------------
@@ -722,6 +743,7 @@ def live_run(req):
             except Exception: pass
 
         def click_cell(n, col):
+            guard_prompts("row %d %s" % (n, col))
             show_col(col)
             g, c = grid_cell(n, col); r = c.rectangle(); gr = g.rectangle()
             pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
