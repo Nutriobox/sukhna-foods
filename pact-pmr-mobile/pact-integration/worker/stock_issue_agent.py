@@ -1108,9 +1108,11 @@ def live_run(req):
                 raise RuntimeError("Link does not show %r after picking it" % want_)
             log("    Link =", want_)
             guard_prompts("after Link")
-            opens = onscreen(win(refresh=True), "[Open]", "Text")
-            if not opens: raise RuntimeError("Pending List [Open] not found")
-            q = opens[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2))
+            # The operator clicks the blue "Pending List" LINK (it opens the Search window);
+            # "[Open]" only expands the small list (CONFIRMED 2026-12-04 18:01).
+            pls = [d for d in onscreen(win(refresh=True), "Pending List", "Text") if d.rectangle().top < 320]
+            if not pls: raise RuntimeError("Pending List link not found")
+            q = pls[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2))
             # The real Search window is recognised by its grid's "Linked" column; a plain "Search"
             # label already sits on the form (CONFIRMED 17:46 -- matching the title found that).
             sgrid = None
