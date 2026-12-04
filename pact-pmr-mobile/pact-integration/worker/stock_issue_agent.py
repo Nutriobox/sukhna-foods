@@ -655,6 +655,7 @@ def live_run(req):
     voucher_no = None
     try:
         log("stock issue: PMR %s, %s, %d line(s), date %s" % (pmr_no, item_group, len(rows), DMY))
+        step("clear leftover prompts", lambda: guard_prompts("start"))
         step("open Stock Issue Voucher", open_stock_issue)
         step("Item Group = %s" % item_group, pick_location)
         step("Doc Date = %s" % DMY,        lambda: set_date_at(DATE_POS[0], DATE_POS[1], DMY))
