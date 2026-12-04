@@ -150,28 +150,25 @@ def main():
         g = grid(w); log("grid", g.rectangle(), "headers", headers(g)); log("rows", len(rows(g)))
         read_row(w, 0, "before")
 
-        def lookup(col, text, tag):
-            """Lookup cell: click the cell, click its drop arrow (right edge), type to filter,
-            Down to the first match, Enter. Screenshot after each stage."""
+        def variant(i, col, text, open_popup, commit, tag):
             front(h); w2 = Desktop(backend="uia").window(handle=h)
-            c = cell(w2, 0, col); r = c.rectangle(); gr = grid(w2).rectangle()
+            c = cell(w2, i, col); r = c.rectangle(); gr = grid(w2).rectangle()
             mid = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
             if not (gr.left < mid[0] < gr.right and gr.top < mid[1] < gr.bottom):
-                log("  %s cell not visible - skipped" % col); return
+                log("  row %d %s cell not visible - skipped" % (i + 1, col)); return
             mouse.click(coords=mid); time.sleep(0.8)
-            arrow = (r.right - 8, mid[1])
-            mouse.click(coords=arrow); time.sleep(1.5)
-            shot(tag + "_open")
-            send_keys(text, with_spaces=True); time.sleep(2.0)
-            shot(tag + "_typed")
-            send_keys("{DOWN}"); time.sleep(0.6)
-            send_keys("{ENTER}"); time.sleep(1.5)
-            shot(tag + "_picked")
-            log("  %s: picked" % col)
+            if open_popup:
+                mouse.click(coords=(r.right - 8, mid[1])); time.sleep(1.5)
+            send_keys("^a{BACKSPACE}"); time.sleep(0.1)
+            send_keys(text, with_spaces=True, pause=0.08); time.sleep(2.5)
+            shot(tag)
+            send_keys(commit); time.sleep(1.5)
+            got = read_row(Desktop(backend="uia").window(handle=h), i, "  %s ->" % tag)
+            log("  RESULT %s: code=%r name=%r" % (tag, got.get(col), got.get("Product Name")))
 
-        if WH: lookup("Warehouse", WH, "wh")
-        lookup("Product Code", CODE, "pc")
-        read_row(Desktop(backend="uia").window(handle=h), 0, "after lookups")
+        variant(1, "Product Code", CODE, False, "{TAB}",   "v_type_tab")
+        variant(2, "Product Code", CODE, True,  "{ENTER}", "v_popup_enter")
+        variant(3, "Product Code", CODE, True,  "{TAB}",   "v_popup_tab")
         shot("final")
 
 main()
