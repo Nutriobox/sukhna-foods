@@ -492,6 +492,30 @@ def live_run(req):
             mouse.click(coords=(cx, pair.top - 12)); _t.sleep(1.5)
         raise RuntimeError("a PACT Yes/No prompt would not go away (%s)" % where)
 
+    def close_popups(where):
+        """Close a Search / Link Info / Generate Batch Numbers window left open (recognised by a
+        column of its grid) with its own Close button -- never Ok, never Save."""
+        for header in ("BalQty", "Link Value", "Linked"):
+            try:
+                w = win(refresh=True); g = None
+                for d in w.descendants(control_type="DataGrid"):
+                    if d.rectangle().width() > 0 and any((h.element_info.name or "").strip() == header
+                                                         for h in d.descendants(control_type="HeaderItem")):
+                        g = d; break
+                if g is None: continue
+                box = g
+                for _ in range(6):
+                    p_ = box.parent(); r_ = p_.rectangle(); box = p_
+                    if r_.width() >= 450 and r_.height() >= 250 and r_.top < g.rectangle().top - 30: break
+                br = box.rectangle()
+                cl = [t for t in box.descendants(control_type="Text") if (t.element_info.name or "").strip() == "Close"
+                      and br.left <= t.rectangle().left <= br.right and br.top <= t.rectangle().top <= br.bottom]
+                if cl:
+                    q = cl[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, q.top - 12)); _t.sleep(1.5)
+                    log("  closed a leftover %s window (%s)" % (header, where))
+            except Exception as e:
+                log("  close_popups(%s): %s" % (header, e))
+
     # ---------------- the flow ----------------
     def by_aid(aid):
         """Visible controls with this auto_id. PACT keeps INVISIBLE duplicates of the dialog's
@@ -761,7 +785,7 @@ def live_run(req):
     voucher_no = None
     try:
         log("stock issue: PMR %s, %s, %d line(s), date %s" % (pmr_no, item_group, len(rows), DMY))
-        step("clear leftover prompts", lambda: guard_prompts("start"))
+        step("clear leftover prompts", lambda: (close_popups("start"), guard_prompts("start")))
         step("open Stock Issue Voucher", open_stock_issue)
         step("Item Group = %s" % item_group, pick_location)
         # The new voucher opens with focus in Doc No, and LEAVING Doc No raises "Do you want Load
@@ -1298,6 +1322,7 @@ def live_run(req):
         write_result("retry", voucher_no, lines_out, note="PACT desktop locked: %s" % e)
     except Exception as e:
         shot("stock_issue_fail")
+        close_popups("after failure")
         close_location_dialog()      # a modal dialog left open blocks every other robot
         write_result("error", voucher_no, lines_out, note="%s: %s" % (type(e).__name__, e))
 
