@@ -11,6 +11,7 @@ from pywinauto.keyboard import send_keys
 
 u = ctypes.windll.user32
 CODE = sys.argv[1] if len(sys.argv) > 1 else "SF0050"
+WH = sys.argv[2] if len(sys.argv) > 2 else ""      # optional: fill Warehouse first
 LOG = r"C:\pact\logs\si_grid_probe.txt"
 PNG = r"C:\pact\logs\si_grid_probe_%s.png"
 f = open(LOG, "w", encoding="utf-8")
@@ -91,12 +92,18 @@ def cell_text(c):
         return "?%s" % e
 
 def read_row(w, i, tag):
-    g = grid(w); hs = headers(g); rs = rows(g)
+    g = grid(w); rs = rows(g)
     if i >= len(rs): log(tag, "row", i + 1, "missing; rows =", len(rs)); return {}
-    cs = cells(rs[i]); out = {}
-    for k, c in enumerate(cs):
-        nm = hs[k] if k < len(hs) else "col%d" % k
-        out[nm] = cell_text(c)
+    hdr = []
+    for d in g.descendants(control_type="HeaderItem"):
+        q = d.rectangle(); nm = d.element_info.name or ""
+        if nm and q.right - q.left < 400: hdr.append((q.left, q.right, nm))
+    out = {}
+    for c in rs[i].descendants(control_type="Custom"):
+        q = c.rectangle()
+        for l, r, nm in hdr:
+            if abs(q.left - l) <= 3 and abs(q.right - r) <= 3:
+                out[nm] = cell_text(c); break
     log(tag, "row", i + 1, {k: v for k, v in out.items() if v})
     return out
 
@@ -142,6 +149,29 @@ def main():
         w = Desktop(backend="uia").window(handle=h)
         g = grid(w); log("grid", g.rectangle(), "headers", headers(g)); log("rows", len(rows(g)))
         read_row(w, 0, "before")
+
+        # ---- Warehouse: list the dropdown, then (if given) pick one before the product ----
+        front(h); w = Desktop(backend="uia").window(handle=h)
+        c = cell(w, 0, "Warehouse"); r = c.rectangle(); gr = grid(w).rectangle()
+        pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+        if gr.left < pt[0] < gr.right and gr.top < pt[1] < gr.bottom:
+            mouse.click(coords=pt); time.sleep(0.8)
+            send_keys("%{DOWN}"); time.sleep(1.5)
+            popups("warehouse-list"); shot("warehouse")
+            try:
+                names = [d.element_info.name for d in Desktop(backend="uia").window(handle=h).descendants(control_type="ListItem")][:40]
+                log("  warehouse ListItems in window:", names)
+            except Exception as e: log("  listitems:", e)
+            send_keys("{ESC}"); time.sleep(0.6)
+            if WH:
+                mouse.click(coords=pt); time.sleep(0.6)
+                send_keys("^a{BACKSPACE}"); time.sleep(0.1)
+                send_keys(WH, with_spaces=True); time.sleep(2.0)
+                popups("warehouse-typed")
+                send_keys("{ENTER}"); time.sleep(1.2)
+                read_row(Desktop(backend="uia").window(handle=h), 0, "after warehouse")
+        else:
+            log("  warehouse cell not visible - skipped")
 
         attempts = [
             ("single", lambda r: mouse.click(coords=r)),
