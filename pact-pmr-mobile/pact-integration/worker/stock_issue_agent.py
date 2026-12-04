@@ -565,14 +565,23 @@ def live_run(req):
                 # back; the ribbon's Flows button has never opened the dashboard under automation.
                 strip = [d for d in onscreen(w, FLOWS_BTN) if d.rectangle().top < 150
                          and d.rectangle().top > 110]
+                # A "Dash Board" side pane (items FG Approval / Flows) may be open on the left. Its
+                # "Flows" item is clicked ON the text; clicking ABOVE it (the ribbon-button rule)
+                # hits "FG Approval" (CONFIRMED 2026-12-04 17:29). The ribbon's Flows label sits
+                # in the ribbon (top < 110) with its icon above it.
+                allf = onscreen(w, FLOWS_BTN)
+                pane = [d for d in allf if d.rectangle().left < 260 and d.rectangle().top > 150]
+                ribbon = [d for d in allf if d.rectangle().top < 110]
                 if strip:
                     q = strip[0].rectangle()
                     mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(3.5)
+                elif pane:
+                    q = pane[0].rectangle()
+                    mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(3.5)
+                elif ribbon:
+                    click_above_label(ribbon[0], wait=4.0)
                 else:
-                    fl = onscreen(w, FLOWS_BTN)
-                    if not fl:
-                        raise RuntimeError("%r not found on the %s ribbon" % (FLOWS_BTN, RIBBON_TAB))
-                    click_above_label(fl[0], wait=4.0)
+                    raise RuntimeError("%r not found (tab strip, Dash Board pane or ribbon)" % FLOWS_BTN)
                 # The dashboard draws ~40 tiles and is slow; wait for one rather than failing early.
                 for _i in range(8):
                     w = win(refresh=True)
@@ -596,6 +605,8 @@ def live_run(req):
                 if by_aid(AID_LOC_DIALOG) or on_voucher_form(): return
                 _t.sleep(2.5)
             log("  tile click #%d opened nothing - %s" % (attempt + 1, "retrying" if attempt == 0 else "giving up"))
+            if attempt == 0 and find_tile(win(refresh=True)) is None:
+                raise RuntimeError("the tile click left the Flows dashboard - stopping (typed nothing)")
         raise RuntimeError("the Stock Issue Voucher did not open (no Voucher Prefix dialog, no voucher form)")
 
     def on_voucher_form():
