@@ -140,50 +140,56 @@ def live_run(req):
     # STILL TO CAPTURE: every auto_id on THIS screen. The dump taken on 2026-12-03 was of the wrong
     # document ("Issued to Production"), so the ids below must not be trusted for this voucher.
     # ---------------- CONTROL IDS ----------------
-    # CONFIRMED on the box 2026-12-03 (read-only UI dump, nothing saved):
-    #   * There is no "INVENTORY" ribbon tab. The ribbon tabs are HOME, FINANCE,
-    #     PROCUREMENT & SALES, PRODUCTION, CRM, BI, DIMENSIONS, ADMIN, HRM.
-    #   * The stock-issue document is PRODUCTION -> "Issued to Production"
-    #     (its sibling is "Receipts From Production - WIP"). PROCUREMENT & SALES has
-    #     Stock Inward / Stock Transfer / Stock Ledger, but no stock ISSUE.
-    #   * Opening it pops a MODAL dialog first: Window auto_id 'DailogWindow'
-    #     (PACT's own spelling), holding "Voucher Prefix" and "Select Location *".
-    #     The Location combo is ComboBox auto_id '0' with an editable child Edit whose
-    #     auto_id starts 'PART_Editabl...'; Ok is Button auto_id 'MaximiseBtn5' and
-    #     Close is 'MaximiseBtn6'. Several INVISIBLE duplicates of those button ids
-    #     exist, so always filter on rectangle().width() > 0 before clicking.
-    #   * That Location is where the queued item_group (Dry Store / Cold Store) goes --
-    #     it is picked BEFORE the voucher form opens, not on the form itself.
-    # STILL TUNE: everything on the voucher form behind that dialog (date, PMR ref and
-    # the detail grid). The dump stopped at the dialog so no voucher was ever opened.
-    # NOTE: the window came up 1044x728 (the console's default screen), not 1366x728.
-    # Grid fractions MUST be measured with the window at 1366x728 or every click lands wrong.
+    # ALL CONFIRMED on the box 2026-12-04 on the REAL Stock Issue Voucher (1231 elements dumped,
+    # window 1366x728). Nothing was saved or posted.
+    #
+    # Flows tiles have NO accessible name at all -- they are unnamed Buttons drawn in a grid, which
+    # is why every search by name failed. They can only be picked by position: find the group's
+    # header Text ("Production Process"), take the Buttons below it, group them into rows by their
+    # top, and index. Stock Issue Voucher is row 2, column 1 (rect 441,361,480,466).
+    #
+    # Opening it pops the modal "Voucher Prefix" (Window auto_id 'DailogWindow' -- PACT's spelling),
+    # rect 462,292,978,608, holding TWO editable lookups, both with auto_id '0':
+    #     Item Group  at rect 486,366,709,388  (the LEFT one -- the queued item_group goes here)
+    #     Location    at rect 726,366,949,388  (the RIGHT one -- "Factory")
+    # Pick them by position inside the dialog, not by id: '0' is not unique.
+    TILE_GROUP     = os.environ.get("SI_TILE_GROUP", "Production Process")
+    TILE_ROW       = int(os.environ.get("SI_TILE_ROW", "2"))
+    TILE_COL       = int(os.environ.get("SI_TILE_COL", "1"))
     AID_LOC_DIALOG = os.environ.get("SI_AID_LOC_DIALOG", "DailogWindow")   # CONFIRMED
-    AID_LOCATION   = os.environ.get("SI_AID_LOCATION", "0")                # CONFIRMED (dialog ComboBox)
+    AID_LOCATION   = os.environ.get("SI_AID_LOCATION", "0")                # CONFIRMED (both dialog combos)
     AID_LOC_OK     = os.environ.get("SI_AID_LOC_OK", "MaximiseBtn5")       # CONFIRMED
     AID_LOC_CLOSE  = os.environ.get("SI_AID_LOC_CLOSE", "MaximiseBtn6")    # CONFIRMED
-    # Voucher form, CONFIRMED 2026-12-03 at a 1366x728 window (1117 elements dumped).
-    # NOTE: the location dialog only appears when PACT has no location remembered; on the
-    # second visit the form opened straight away. Handle both (see open_stock_issue).
-    AID_DATE       = os.environ.get("SI_AID_DATE", "DtpVoucherDate")       # CONFIRMED (ComboBox date picker)
-    AID_VOUCHER_NO = os.environ.get("SI_AID_VOUCHER_NO", "txtVoucherNo")   # CONFIRMED (read the saved number)
-    AID_PREFIX     = os.environ.get("SI_AID_PREFIX", "drpVoucherPrefix")   # CONFIRMED
-    AID_LINK_DOC   = os.environ.get("SI_AID_LINK_DOC", "drpLinkDoc")       # CONFIRMED - likely where the PMR links
-    # Header combos above the grid (labels sit at fy=0.4904, the combos at fy=0.5192):
-    AID_WAREHOUSE  = os.environ.get("SI_AID_WAREHOUSE", "23488")           # CONFIRMED "Warehouse *"      fx 0.0736
-    AID_BATCH_ALLOC= os.environ.get("SI_AID_BATCH_ALLOC", "23513")         # CONFIRMED "Batch Allocation *" fx 0.1999
-    AID_FORM_LOC   = os.environ.get("SI_AID_FORM_LOC", "23481")            # CONFIRMED "Location"         fx 0.3261
-    # Detail grid: header row at fy=0.5769, first data row at fy=0.6106. Column centres (fx):
-    #   # 0.0275 | Product Code 0.1025 | Product Name 0.2709 | Units 0.4173 | Qty 0.4905 |
-    #   BatchNo 0.5637 | Mfg.Date 0.6369 | Exp.Date 0.7101 | UnitPrice 0.7833 | Value 0.8565 |
-    #   Remarks 0.9297 | Ref No 1.0029 | BOM 1.0761 | Productionorder 1.1493 | Stages 1.2225
-    # The last five are OFF-SCREEN to the right (fx > 1) and need horizontal scrolling.
+    # Voucher form header:
+    AID_PREFIX     = os.environ.get("SI_AID_PREFIX", "drpVoucherPrefix")   # CONFIRMED fx 0.0333 fy 0.3111
+    AID_VOUCHER_NO = os.environ.get("SI_AID_VOUCHER_NO", "txtVoucherNo")   # CONFIRMED fx 0.0710 -- read the number back
+    AID_DATE       = os.environ.get("SI_AID_DATE", "DtpVoucherDate")       # CONFIRMED fx 0.1999, shows "12/4/2026 12:00:00 AM"
+    AID_LINK_DOC   = os.environ.get("SI_AID_LINK_DOC", "drpLinkDoc")       # CONFIRMED fx 0.4641 -- where a PMR attaches
+    AID_NARRATION  = os.environ.get("SI_AID_NARRATION", "569800")          # CONFIRMED fx 0.1347 fy 0.3880
+    # "Extra Fields" tab, three combos in a row at fy 0.5192:
+    AID_FORM_LOC   = os.environ.get("SI_AID_FORM_LOC",  "569749")          # CONFIRMED Location        fx 0.0736
+    AID_ITEM_GROUP = os.environ.get("SI_AID_ITEM_GROUP","569763")          # CONFIRMED Item Group      fx 0.1999
+    AID_PROD_DATE  = os.environ.get("SI_AID_PROD_DATE", "569714")          # CONFIRMED Production Date fx 0.3261
+    # CAUTION: those three ids (5697xx) look generated rather than designed -- unlike the PMR form's
+    # stable 2269 / 2267. Treat them as a hint and fall back to the fy 0.5192 row by position if a
+    # lookup fails, rather than trusting them across PACT restarts.
+    #
+    # Detail grid: header row fy 0.5769, first data row fy 0.6106, rows 25px apart (dy 0.0343).
+    # Column centres (fx), from the header row:
+    #   # 0.0275 | Warehouse 0.0805 | Stages 0.1453 | Product Code 0.2108 | Product Name 0.3397 |
+    #   Units 0.4564 | PMR Qty 0.5183 | Qty 0.5915 | VAR Qty 0.6647 | UnitPrice 0.7379 |
+    #   Value 0.8111 | Remarks 0.8843 | ProductionLinkRef 0.9575 | Ref No 1.0307 | BOM 1.1040 |
+    #   Batch Allocation 1.1772 | BatchNo 1.2504
+    # Everything from Ref No rightwards is OFF-SCREEN (fx > 1) and needs horizontal scrolling --
+    # BatchNo among them, so a row cannot be completed without scrolling the grid.
     GRID = {
-        "row1_y":   0.6106,   # CONFIRMED: the first (only) data row of an empty voucher
-        "row_dy":   None,     # TUNE: measure with 2+ rows present, or add rows with {DOWN}
-        "code_x":   0.1025,   # CONFIRMED Product Code
-        "qty_x":    0.4905,   # CONFIRMED Qty
-        "batch_x":  0.5637,   # CONFIRMED BatchNo
+        "row1_y":    0.6106,   # CONFIRMED first data row (rect y 432..457)
+        "row_dy":    0.0343,   # CONFIRMED 25px rows: 0.6106, 0.6449, 0.6793, 0.7136
+        "wh_x":      0.0805,   # Warehouse -- per row, and the operator fills it FIRST
+        "code_x":    0.2108,   # Product Code
+        "qty_x":     0.5915,   # Qty
+        "batch_x":   1.2504,   # BatchNo -- OFF-SCREEN, scroll right before using
+        "alloc_x":   1.1772,   # Batch Allocation -- also off-screen
     }
     RIBBON_TAB  = os.environ.get("SI_RIBBON_TAB", "HOME")                  # Flows lives on HOME
     FLOWS_BTN   = os.environ.get("SI_FLOWS_BTN", "Flows")                  # HOME -> DashBoard -> Flows
