@@ -156,8 +156,15 @@ def main():
         mid = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
         if not (gr.left < mid[0] < gr.right and gr.top < mid[1] < gr.bottom):
             log("cell not visible"); return
-        mouse.click(coords=mid); time.sleep(1.0)
-        eds = c.descendants(control_type="Edit")
+        eds = []
+        for attempt, how in enumerate(("click", "click", "f2")):
+            if how == "click": mouse.click(coords=mid)
+            else: send_keys("{F2}")
+            time.sleep(1.0)
+            c = cell(Desktop(backend="uia").window(handle=h), i, col)
+            eds = c.descendants(control_type="Edit")
+            log("enter edit by", how, "-> edits", len(eds))
+            if eds: break
         log("edits in cell:", len(eds))
         if not eds: shot("noedit"); return
         ed = eds[0]
