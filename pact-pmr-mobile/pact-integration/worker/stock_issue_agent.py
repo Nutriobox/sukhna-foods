@@ -515,6 +515,19 @@ def live_run(req):
         mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(5.0)
         dismiss_message("after opening the Stock Issue Voucher tile")
 
+    # The "Extra Fields" row: Location 0.0736 | Item Group 0.1999 | Production Date 0.3261, at
+    # fy 0.5192. Addressed by position because the auto_ids there do not survive a PACT restart.
+    EXTRA = {"row_y": 0.5192, "location_x": 0.0736, "item_group_x": 0.1999, "prod_date_x": 0.3261}
+
+    def set_combo_at(fx, fy, text, wait=1.8):
+        """An editable lookup addressed by position: click it, clear, TYPE (never paste -- the
+        box's clipboard has come through empty before), let the list filter, Enter to commit."""
+        x, y = _xy(fx, fy)
+        mouse.click(coords=(x, y)); _t.sleep(0.5)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.15)
+        type_text(text); _t.sleep(wait)
+        send_keys("{ENTER}"); _t.sleep(0.6)
+
     def pick_location():
         """Fill the "Voucher Prefix" dialog and press Ok. It has TWO combos: Item Group (where the
         queued item_group goes -- Dry Store / Cold Store) and Location (Factory in the recording).
@@ -523,8 +536,13 @@ def live_run(req):
         TUNE: the auto_ids below were captured on the WRONG document on 2026-12-03 and must be
         re-captured on this dialog."""
         if not by_aid(AID_LOC_DIALOG):
-            log("  no location dialog - setting the form's Location field instead")
-            set_combo_by_aid(AID_FORM_LOC, item_group)
+            # PACT remembers the last Item Group / Location and opens the form straight away.
+            # Set the ITEM GROUP on the Extra Fields row -- that is where Dry Store / Cold Store
+            # belongs; Location is a separate field ("Factory") and must not be overwritten.
+            # BY POSITION, not by auto_id: the 5697xx ids are generated per PACT session and were
+            # already dead after one restart (CONFIRMED 2026-12-04: lookup timed out).
+            log("  no Voucher Prefix dialog - setting Item Group on the form")
+            set_combo_at(EXTRA["item_group_x"], EXTRA["row_y"], item_group)
             return
         c = in_dialog(AID_LOCATION)[0]
         c.click_input(); _t.sleep(0.5)
