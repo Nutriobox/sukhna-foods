@@ -798,19 +798,7 @@ def live_run(req):
             guard_prompts("leaving Doc No")
         step("leave Doc No", _leave_docno)
         step("Doc Date = %s" % DMY,        lambda: (set_date_at(DATE_POS[0], DATE_POS[1], DMY), guard_prompts("date")))
-        # Narration (fx 0.1347, fy 0.3880, a plain text box) carries the PMR number, so every
-        # voucher this robot makes can be traced back to its PMR and its app challan from PACT.
-        if pmr_no:
-            note_txt = "App challan - PMR %s" % pmr_no
-            def _narr():
-                x, y = _xy(0.1347, 0.3880)
-                mouse.click(coords=(x, y)); _t.sleep(0.4)
-                send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
-                type_text(note_txt); _t.sleep(0.4)
-                # NO {TAB} here: it wraps focus round to Doc No, and leaving Doc No makes PACT ask
-                # "Do you want Load Document?" (CONFIRMED 2026-12-04, run 8 -- Yes would open an
-                # EXISTING voucher). Focus stays in Narration; the grid click leaves it harmlessly.
-            step("Narration = %s" % note_txt, _narr)
+
 
         # ---- one grid row per queued line -------------------------------------------------
         # CONFIRMED 2026-12-04 (si_grid_probe.py on the box): the line grid is a real WPF DataGrid
@@ -1316,7 +1304,8 @@ def live_run(req):
                     # PACT puts the line's quantity on that batch's row. The bare batch code is
                     # ignored (CONFIRMED 18:26). Try the label form, then with the quantity too.
                     qs = ("%f" % bq).rstrip("0").rstrip(".")
-                    for label in ("%s_%s" % (code, bcode), "%s_%s_%s" % (code, bcode, qs)):
+                    # CONFIRMED 18:33: "CODE_BATCH_QTY" allocates; plain "CODE_BATCH" did not.
+                    for label in ("%s_%s_%s" % (code, bcode, qs), "%s_%s" % (code, bcode)):
                         scan_box(box, label)
                         if footer_ok(box, total): break
                     if footer_ok(box, total): break
@@ -1356,6 +1345,21 @@ def live_run(req):
 
         # What PACT thinks it owes (PMR Qty) vs what we typed (Qty) is visible in the grid; a
         # mismatch means the wrong row bound, so the supervised run must eyeball it before Save.
+
+        # Narration goes in LAST: linking the PMR clears it (CONFIRMED 18:35).
+        # Narration (fx 0.1347, fy 0.3880, a plain text box) carries the PMR number, so every
+        # voucher this robot makes can be traced back to its PMR and its app challan from PACT.
+        if pmr_no:
+            note_txt = "App challan - PMR %s" % pmr_no
+            def _narr():
+                x, y = _xy(0.1347, 0.3880)
+                mouse.click(coords=(x, y)); _t.sleep(0.4)
+                send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+                type_text(note_txt); _t.sleep(0.4)
+                # NO {TAB} here: it wraps focus round to Doc No, and leaving Doc No makes PACT ask
+                # "Do you want Load Document?" (CONFIRMED 2026-12-04, run 8 -- Yes would open an
+                # EXISTING voucher). Focus stays in Narration; the grid click leaves it harmlessly.
+            step("Narration = %s" % note_txt, _narr)
 
         shot("stock_issue_filled")
         if NOSAVE:
