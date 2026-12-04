@@ -555,7 +555,13 @@ def live_run(req):
             log("  no Voucher Prefix dialog - setting Item Group on the form")
             set_combo_at(EXTRA["item_group_x"], EXTRA["row_y"], item_group)
             return
-        c = in_dialog(AID_LOCATION)[0]
+        # BOTH dialog lookups have auto_id '0': Item Group on the LEFT (rect 486,366), Location on
+        # the RIGHT (726,366). Taking "the first one found" typed Dry Store into LOCATION, which
+        # is not a valid location, so PACT refused Ok (CONFIRMED 2026-12-04, 4th supervised run).
+        # Always take the leftmost; leave Location at its default (Factory).
+        combos = sorted(in_dialog(AID_LOCATION), key=lambda d: d.rectangle().left)
+        c = combos[0]
+        log("  Item Group combo at", c.rectangle(), "(of %d)" % len(combos))
         c.click_input(); _t.sleep(0.5)
         send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
         type_text(item_group); _t.sleep(1.5)
