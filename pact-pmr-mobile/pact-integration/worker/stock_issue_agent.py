@@ -107,6 +107,38 @@ def live_run(req):
                      note="already posted (ledger) - no second voucher")
         return
 
+    # ---------------- THE ROUTE (from the operator's screen recording, 2026-12-04) ----------------
+    # CORRECTION to the earlier mapping: the screen is NOT the PRODUCTION ribbon's
+    # "Issued to Production - RM". It is the "Stock Issue Voucher" tile on the FLOWS dashboard:
+    #
+    #   HOME ribbon -> Flows (DashBoard group) -> group "Production Process" -> tile "Stock Issue Voucher"
+    #     -> modal "Voucher Prefix": Item Group * (combo) + Location * (combo) -> Ok
+    #     -> the "Stock Issue Voucher" document tab opens as [Draft]
+    #
+    # The Production Process group also holds Stock Receipt Voucher, Issued to Production - RM and
+    # Receipt From Production - WIP: all different documents. Do not confuse them.
+    #
+    # Voucher Prefix dialog:
+    #   Item Group  - the queued item_group goes HERE (list of 12: "-", Chiller CL, Cold Store CS,
+    #                 Delivery, Delivery_AddOn, Dine In, DineIn_AddOn, Dry Store DS, ...)
+    #   Location    - "Factory" in the recording; a separate field, NOT the item group.
+    #
+    # The voucher form:
+    #   header   Doc No * (prefix combo "26-27/" + number), Doc Date * (dd/mm/yyyy), Narration,
+    #            Link (combo) and "Pending List [Open]" on the right.
+    #   Extra Fields tab: Location, Item Group, Production Date.
+    #   grid     # | Warehouse | Stages | Product Code | Product Name | Units | PMR Qty | Qty |
+    #            VAR Qty | UnitPrice | Value | Remarks
+    #   toolbar  New | Post | Delete | Post &... | Print | Print P... | Email, and a Net Total.
+    #
+    # HOW LINES ARE ENTERED: in the recording the operator fills the grid BY HAND, starting with the
+    # row's Warehouse cell, which opens a 16-entry warehouse list (Allergen Area 15, Ante cold room
+    # warehouse 21, B2B Cold Room 1 11, B2B Cold Room 2 18, Chemical Room CS, Dairy Chiller 13, ...).
+    # So the agent types the rows; the PMR Qty column and the Pending List / Link controls are how a
+    # PMR can be attached, which is worth confirming before building the typing path row by row.
+    #
+    # STILL TO CAPTURE: every auto_id on THIS screen. The dump taken on 2026-12-03 was of the wrong
+    # document ("Issued to Production"), so the ids below must not be trusted for this voucher.
     # ---------------- CONTROL IDS ----------------
     # CONFIRMED on the box 2026-12-03 (read-only UI dump, nothing saved):
     #   * There is no "INVENTORY" ribbon tab. The ribbon tabs are HOME, FINANCE,
@@ -153,8 +185,9 @@ def live_run(req):
         "qty_x":    0.4905,   # CONFIRMED Qty
         "batch_x":  0.5637,   # CONFIRMED BatchNo
     }
-    RIBBON_TAB  = os.environ.get("SI_RIBBON_TAB", "PRODUCTION")            # CONFIRMED
-    RIBBON_BTN  = os.environ.get("SI_RIBBON_BTN", "Issued to Production")  # CONFIRMED
+    RIBBON_TAB  = os.environ.get("SI_RIBBON_TAB", "HOME")                  # Flows lives on HOME
+    FLOWS_BTN   = os.environ.get("SI_FLOWS_BTN", "Flows")                  # HOME -> DashBoard -> Flows
+    TILE_NAME   = os.environ.get("SI_TILE", "Stock Issue Voucher")        # tile in Production Process
 
     _prog = {"done": 0, "total": max(1, 4 + 3 * len(rows))}
     def progress(label):
@@ -406,31 +439,41 @@ def live_run(req):
             raise RuntimeError("%r not found inside the location dialog" % aid)
         return out
 
+    def click_above_label(el, gap=10, wait=3.0):
+        """PACT ribbon buttons and Flows tiles are an ICON with the text LABEL underneath; clicking
+        the label does nothing (confirmed twice: 'ok' in the log, no screen change). Click above."""
+        q = el.rectangle()
+        mouse.click(coords=((q.left + q.right) // 2, max(0, q.top - gap))); _t.sleep(wait)
+
     def open_stock_issue():
-        """Open a FRESH 'Issued to Production' voucher, never depending on what was left on screen.
-        CONFIRMED route (2026-12-03): PRODUCTION ribbon tab -> 'Issued to Production' -> a modal
-        location dialog -> pick the Location (= our item_group) -> Ok -> the voucher form."""
+        """Open a FRESH Stock Issue Voucher, never depending on what was left on screen.
+        Route from the operator's recording (2026-12-04):
+            HOME ribbon -> Flows -> Production Process group -> tile 'Stock Issue Voucher'."""
         w = win(refresh=True)
         tabs = onscreen(w, RIBBON_TAB)
         if not tabs:
             raise RuntimeError("ribbon tab %r not found" % RIBBON_TAB)
         max(tabs, key=lambda d: d.rectangle().top).click_input(); _t.sleep(1.5)
-        btns = onscreen(win(refresh=True), RIBBON_BTN)
-        if not btns:
-            raise RuntimeError("ribbon item %r not found" % RIBBON_BTN)
-        # CONFIRMED 2026-12-03: a ribbon item is an ICON with its text LABEL underneath, and
-        # clicking the label does nothing at all (two runs reported a successful click and no
-        # screen change). Click ~10px ABOVE the label, the same trick save_form() uses.
-        q = btns[0].rectangle()
-        mouse.click(coords=((q.left + q.right) // 2, max(0, q.top - 10))); _t.sleep(4.0)
-        dismiss_message("after opening Issued to Production")
+        # Open the Flows dashboard (it may already be the open tab, in which case the tile is there).
+        w = win(refresh=True)
+        if not onscreen(w, TILE_NAME):
+            fl = onscreen(w, FLOWS_BTN)
+            if not fl:
+                raise RuntimeError("%r button not found on the %s ribbon" % (FLOWS_BTN, RIBBON_TAB))
+            click_above_label(fl[0], wait=3.5)
+        tile = onscreen(win(refresh=True), TILE_NAME)
+        if not tile:
+            raise RuntimeError("Flows tile %r not found (is the Production Process group scrolled out?)" % TILE_NAME)
+        click_above_label(tile[0], wait=4.0)
+        dismiss_message("after opening the Stock Issue Voucher tile")
 
     def pick_location():
-        """Fill the modal dialog's Location with the queued item_group and press Ok. The combo is
-        an editable lookup, so TYPE the value (the box's clipboard has come through empty before).
-        CONFIRMED 2026-12-03: the dialog only appears when PACT has no location remembered for
-        this document -- the second time, the voucher form opened directly. So when there is no
-        dialog, set the form's own Location field (AID_FORM_LOC) instead."""
+        """Fill the "Voucher Prefix" dialog and press Ok. It has TWO combos: Item Group (where the
+        queued item_group goes -- Dry Store / Cold Store) and Location (Factory in the recording).
+        The combos are editable lookups, so TYPE the value: the box's clipboard has come through
+        empty before, and a paste that lands empty picks the list's first entry.
+        TUNE: the auto_ids below were captured on the WRONG document on 2026-12-03 and must be
+        re-captured on this dialog."""
         if not by_aid(AID_LOC_DIALOG):
             log("  no location dialog - setting the form's Location field instead")
             set_combo_by_aid(AID_FORM_LOC, item_group)
