@@ -512,18 +512,47 @@ def live_run(req):
         if AID_PMR_REF and pmr_no:
             step("PMR ref = %s" % pmr_no,  lambda: set_edit_by_aid(AID_PMR_REF, pmr_no))
 
+        # ---- one grid row per queued line -------------------------------------------------
+        # Only Warehouse (0.0805), Product Code (0.2108) and Qty (0.5915) are on screen. BatchNo
+        # (1.2504) and Batch Allocation (1.1772) are off to the right, so they cannot be clicked:
+        # the row is walked with TAB, which scrolls the grid as the focus moves. The number of
+        # TABs between Qty and BatchNo depends on which cells PACT lets you focus (computed
+        # columns like Product Name, Units, PMR Qty and Value are usually skipped), so it is a
+        # setting, not a constant -- confirm it on the first supervised run and adjust.
+        TABS_QTY_TO_BATCH = int(os.environ.get("SI_TABS_QTY_TO_BATCH", "9"))
+
+        def fill_row(i, code, batch, q, warehouse):
+            fy = GRID["row1_y"] + i * GRID["row_dy"]
+            # Warehouse first -- the operator's own order, and PACT filters the product list by it.
+            if warehouse:
+                cell_lookup(GRID["wh_x"], fy, warehouse)
+            # Product Code is an autocomplete lookup: type, let it filter, Enter to bind the row.
+            cell_lookup(GRID["code_x"], fy, code)
+            cell_type(GRID["qty_x"], fy, q, commit="")      # stay in the Qty cell
+            if batch:
+                # Walk right to BatchNo. The grid scrolls itself as focus moves.
+                send_keys("{TAB %d}" % TABS_QTY_TO_BATCH); _t.sleep(0.8)
+                type_text(batch); _t.sleep(1.5)
+                send_keys("{ENTER}"); _t.sleep(0.6)
+                # Back to the left edge so the next row starts from a known place.
+                send_keys("{HOME}"); _t.sleep(0.5)
+
         for i, l in enumerate(rows):
-            fy = None
-            if GRID["row1_y"] is not None and GRID["row_dy"] is not None:
-                fy = GRID["row1_y"] + i * GRID["row_dy"]
             code  = str(l.get("materialCode") or "").strip()
             batch = str(l.get("batchCode") or "").strip()
             q     = qty(l.get("qty"))
-            step("row %d code %s"  % (i + 1, code),  lambda fy=fy, code=code:  cell_lookup(GRID["code_x"],  fy, code))
-            step("row %d qty %s"   % (i + 1, q),     lambda fy=fy, q=q:        cell_type(GRID["qty_x"],    fy, q))
-            if batch:
-                step("row %d batch %s" % (i + 1, batch), lambda fy=fy, batch=batch: cell_lookup(GRID["batch_x"], fy, batch))
-            lines_out.append({"materialCode": code, "batchCode": batch, "qty": q, "filled": True})
+            # The queued line may carry its warehouse; when it does not, PACT's default stands.
+            # TODO: the app merges a batch's warehouses into one lot, so it does not send this yet.
+            # Until it does, a material held in several stores is issued from whichever PACT picks.
+            warehouse = str(l.get("warehouse") or "").strip()
+            step("row %d: %s x %s%s" % (i + 1, code, q, (" batch " + batch) if batch else ""),
+                 lambda i=i, code=code, batch=batch, q=q, warehouse=warehouse:
+                     fill_row(i, code, batch, q, warehouse))
+            lines_out.append({"materialCode": code, "batchCode": batch, "qty": q,
+                              "warehouse": warehouse, "filled": True})
+
+        # What PACT thinks it owes (PMR Qty) vs what we typed (Qty) is visible in the grid; a
+        # mismatch means the wrong row bound, so the supervised run must eyeball it before Save.
 
         shot("stock_issue_filled")
         if NOSAVE:
