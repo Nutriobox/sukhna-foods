@@ -1250,10 +1250,39 @@ def live_run(req):
                   if (d.element_info.name or "").strip() == "Quantity" and inside(d.rectangle(), br)]
             if not qh: dump("batch_noqtycol"); raise RuntimeError("no Quantity column in Generate Batch Numbers")
             qh = qh[0]
+            def combo_texts(it):
+                """The Batch Number cell is a ComboBox whose text is not a Text element (CONFIRMED
+                18:13): try every UIA way of reading it."""
+                out = []
+                for cb in it.descendants(control_type="ComboBox"):
+                    for get in (lambda: cb.iface_value.CurrentValue,
+                                lambda: cb.selected_text(),
+                                lambda: cb.window_text(),
+                                lambda: " ".join((x.element_info.name or "") for x in cb.descendants())):
+                        try:
+                            v = get()
+                            if v and str(v).strip(): out.append(str(v).strip())
+                        except Exception: pass
+                return out
+            def doc_date_of(bc):
+                m = re.search(r"/(\d{2})(\d{2})(\d{2})\d{2}$", bc)
+                return "%s/%s/20%s" % m.groups() if m else None
+            items_ = [it for it in bgrid.descendants(control_type="DataItem") if it.rectangle().height() > 0]
             for bcode, bq in batches:
                 row = None
-                for it in box.descendants(control_type="DataItem"):
-                    if any(t.upper() == bcode.upper() for t in row_texts(it)): row = it; break
+                for it in items_:
+                    tx = [t.upper() for t in row_texts(it)] + [t.upper() for t in combo_texts(it)]
+                    if any(bcode.upper() in t for t in tx): row = it; break
+                if row is None:
+                    # Fallback: our batch code ends DDMMYY+NN = the receipt date, shown as Doc Date.
+                    dd = doc_date_of(bcode)
+                    same = [it for it in items_ if dd and dd in row_texts(it)]
+                    log("    batch %s: combo reads %s; rows with Doc Date %s: %d"
+                        % (bcode, [combo_texts(it)[:2] for it in items_[:2]], dd, len(same)))
+                    if len(same) == 1: row = same[0]
+                    elif len(same) > 1:
+                        dump("batch_ambiguous")
+                        raise RuntimeError("%d batches of %s received on %s - cannot tell which is %s" % (len(same), code, dd, bcode))
                 if row is None: dump("batch_missing"); raise RuntimeError("batch %s is not offered for %s" % (bcode, code))
                 cell = None
                 for c in row.descendants(control_type="Custom"):
