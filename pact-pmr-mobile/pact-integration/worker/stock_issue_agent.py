@@ -577,11 +577,20 @@ def live_run(req):
     voucher_no = None
     try:
         log("stock issue: PMR %s, %s, %d line(s), date %s" % (pmr_no, item_group, len(rows), DMY))
-        step("open Issued to Production", open_stock_issue)
+        step("open Stock Issue Voucher", open_stock_issue)
         step("Item Group = %s" % item_group, pick_location)
         step("Doc Date = %s" % DMY,        lambda: set_date_at(DATE_POS[0], DATE_POS[1], DMY))
-        if AID_PMR_REF and pmr_no:
-            step("PMR ref = %s" % pmr_no,  lambda: set_edit_by_aid(AID_PMR_REF, pmr_no))
+        # Narration (fx 0.1347, fy 0.3880, a plain text box) carries the PMR number, so every
+        # voucher this robot makes can be traced back to its PMR and its app challan from PACT.
+        if pmr_no:
+            note_txt = "App challan - PMR %s" % pmr_no
+            def _narr():
+                x, y = _xy(0.1347, 0.3880)
+                mouse.click(coords=(x, y)); _t.sleep(0.4)
+                send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+                type_text(note_txt); _t.sleep(0.3)
+                send_keys("{TAB}"); _t.sleep(0.4)
+            step("Narration = %s" % note_txt, _narr)
 
         # ---- one grid row per queued line -------------------------------------------------
         # Only Warehouse (0.0805), Product Code (0.2108) and Qty (0.5915) are on screen. BatchNo
