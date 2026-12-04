@@ -925,8 +925,9 @@ def live_run(req):
                 send_keys("{UP 40}"); _t.sleep(0.8)
             def move(key, n_):
                 before = k(); send_keys("{%s %d}" % (key, n_)); _t.sleep(0.8 + n_ * 0.01)
-                if not raw():                       # a blank can be the list still scrolling
-                    _t.sleep(1.5)
+                for _w in range(5):                 # a blank can be the list still scrolling
+                    if raw(): break                 # (19:30: two blank reads ended the walk)
+                    _t.sleep(1.0)
                 after = k(); trail.append("%s%d:%s" % (key[0], n_, raw() or "''"))
                 return after != before
             if sorted_list:
@@ -939,9 +940,13 @@ def live_run(req):
                 while k() > t:
                     if not move("UP", 1): break
             else:
+                stuck = 0
                 for _ in range(300):
                     if k() == t: break
-                    if not move("DOWN", 1): break
+                    if move("DOWN", 1): stuck = 0; continue
+                    stuck += 1
+                    if raw() and stuck >= 2: break   # same non-blank value twice: end of list
+                    if stuck >= 4: break
             got = raw()
             if trail: log("    %s seek: %s" % (col, " ".join(trail[-40:])))
             if got != t:
