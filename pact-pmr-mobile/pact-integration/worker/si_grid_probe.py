@@ -150,52 +150,28 @@ def main():
         g = grid(w); log("grid", g.rectangle(), "headers", headers(g)); log("rows", len(rows(g)))
         read_row(w, 0, "before")
 
-        # ---- Warehouse: list the dropdown, then (if given) pick one before the product ----
-        front(h); w = Desktop(backend="uia").window(handle=h)
-        c = cell(w, 0, "Warehouse"); r = c.rectangle(); gr = grid(w).rectangle()
-        pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
-        if gr.left < pt[0] < gr.right and gr.top < pt[1] < gr.bottom:
-            mouse.click(coords=pt); time.sleep(0.8)
-            send_keys("%{DOWN}"); time.sleep(1.5)
-            popups("warehouse-list"); shot("warehouse")
-            try:
-                names = [d.element_info.name for d in Desktop(backend="uia").window(handle=h).descendants(control_type="ListItem")][:40]
-                log("  warehouse ListItems in window:", names)
-            except Exception as e: log("  listitems:", e)
-            send_keys("{ESC}"); time.sleep(0.6)
-            if WH:
-                mouse.click(coords=pt); time.sleep(0.6)
-                send_keys("^a{BACKSPACE}"); time.sleep(0.1)
-                send_keys(WH, with_spaces=True); time.sleep(2.0)
-                popups("warehouse-typed")
-                send_keys("{ENTER}"); time.sleep(1.2)
-                read_row(Desktop(backend="uia").window(handle=h), 0, "after warehouse")
-        else:
-            log("  warehouse cell not visible - skipped")
-
-        attempts = [
-            ("single", lambda r: mouse.click(coords=r)),
-            ("double", lambda r: mouse.double_click(coords=r)),
-            ("f2",     lambda r: (mouse.click(coords=r), time.sleep(0.4), send_keys("{F2}"))),
-        ]
-        for tag, enter in attempts:
-            front(h); w = Desktop(backend="uia").window(handle=h)
-            c = cell(w, 0, "Product Code"); r = c.rectangle(); gr = grid(w).rectangle()
-            pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
-            log("attempt", tag, "cell at", r, "grid", gr)
-            if not (gr.left < pt[0] < gr.right and gr.top < pt[1] < gr.bottom):
-                log("  cell is not inside the visible grid - NOT clicking"); break
-            enter(pt); time.sleep(0.6)
-            send_keys("^a{BACKSPACE}"); time.sleep(0.1)
-            send_keys(CODE); time.sleep(2.5)
-            popups(tag); shot(tag)
-            read_row(Desktop(backend="uia").window(handle=h), 0, "  typed(" + tag + ")")
+        def lookup(col, text, tag):
+            """Lookup cell: click the cell, click its drop arrow (right edge), type to filter,
+            Down to the first match, Enter. Screenshot after each stage."""
+            front(h); w2 = Desktop(backend="uia").window(handle=h)
+            c = cell(w2, 0, col); r = c.rectangle(); gr = grid(w2).rectangle()
+            mid = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+            if not (gr.left < mid[0] < gr.right and gr.top < mid[1] < gr.bottom):
+                log("  %s cell not visible - skipped" % col); return
+            mouse.click(coords=mid); time.sleep(0.8)
+            arrow = (r.right - 8, mid[1])
+            mouse.click(coords=arrow); time.sleep(1.5)
+            shot(tag + "_open")
+            send_keys(text, with_spaces=True); time.sleep(2.0)
+            shot(tag + "_typed")
+            send_keys("{DOWN}"); time.sleep(0.6)
             send_keys("{ENTER}"); time.sleep(1.5)
-            got = read_row(Desktop(backend="uia").window(handle=h), 0, "  after Enter(" + tag + ")")
-            if got.get("Product Name"):
-                log("BOUND with", tag); break
-        else:
-            log("never bound")
+            shot(tag + "_picked")
+            log("  %s: picked" % col)
+
+        if WH: lookup("Warehouse", WH, "wh")
+        lookup("Product Code", CODE, "pc")
+        read_row(Desktop(backend="uia").window(handle=h), 0, "after lookups")
         shot("final")
 
 main()
