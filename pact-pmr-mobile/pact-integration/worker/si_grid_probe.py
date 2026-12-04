@@ -62,9 +62,17 @@ def headers(g):
     return [n for _, n in out]
 
 def rows(g):
-    # DataItems sit under PART_RowsPresenter, not directly under the grid.
-    rs = [d for d in g.descendants(control_type="DataItem")]
-    return sorted(rs, key=lambda d: d.rectangle().top)
+    # DataItems sit under PART_RowsPresenter, not directly under the grid. Rows are VIRTUALIZED:
+    # an off-screen row reports a 0x0 rectangle, so order by the row number in the '#' cell.
+    out = []
+    for d in g.descendants(control_type="DataItem"):
+        cs = cells(d)
+        try: n = int((cell_text(cs[0]) or "").strip())
+        except Exception: continue
+        out.append((n, d))
+    out.sort(key=lambda x: x[0])
+    log("  rows:", [(n, str(d.rectangle())) for n, d in out][:6])
+    return [d for _, d in out]
 
 def cells(row):
     return [c for c in row.children() if c.element_info.control_type == "Custom"]
@@ -133,9 +141,11 @@ def main():
         ]
         for tag, enter in attempts:
             front(h); w = Desktop(backend="uia").window(handle=h)
-            c = cell(w, 0, "Product Code"); r = c.rectangle()
+            c = cell(w, 0, "Product Code"); r = c.rectangle(); gr = grid(w).rectangle()
             pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
-            log("attempt", tag, "cell at", r)
+            log("attempt", tag, "cell at", r, "grid", gr)
+            if not (gr.left < pt[0] < gr.right and gr.top < pt[1] < gr.bottom):
+                log("  cell is not inside the visible grid - NOT clicking"); break
             enter(pt); time.sleep(0.6)
             send_keys("^a{BACKSPACE}"); time.sleep(0.1)
             send_keys(CODE); time.sleep(2.5)
