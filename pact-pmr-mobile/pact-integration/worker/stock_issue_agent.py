@@ -412,6 +412,15 @@ def live_run(req):
         top = min(saves, key=lambda rc: rc.top)
         mouse.click(coords=((top.left + top.right) // 2, top.top - 10)); _t.sleep(1.5)
 
+    def post_form():
+        """The voucher toolbar has NO Save: it is New | Post | Delete | Post &... | Print ... The
+        label is a Text under its icon; take the exact 'Post' label (not 'Post &...')."""
+        w = win(refresh=True)
+        labs = [d.rectangle() for d in onscreen(w, "Post", "Text") if d.rectangle().top < 200]
+        if not labs: raise RuntimeError("toolbar Post not found")
+        top = min(labs, key=lambda rc: rc.top)
+        mouse.click(coords=((top.left + top.right) // 2, top.top - 10)); _t.sleep(2.0)
+
     def dismiss_message(where):
         """PACT draws its own small message windows (an icon Button with an 'OK' Text under it).
         One left open blocks every later run, so clear it and log what it said."""
@@ -918,20 +927,221 @@ def live_run(req):
                 shot("stock_issue_row%d" % n)
             scroll_home()
 
-        for i, l in enumerate(rows):
-            code  = str(l.get("materialCode") or "").strip()
-            batch = str(l.get("batchCode") or "").strip()
-            q     = qty(l.get("qty"))
-            # The queued line may carry its warehouse; when it does not, PACT's default stands.
-            # TODO: the app merges a batch's warehouses into one lot, so it does not send this yet.
-            # Until it does, a material held in several stores is issued from whichever PACT picks.
-            warehouse = str(l.get("warehouse") or "").strip() or \
-                        os.environ.get("SI_DEFAULT_WAREHOUSE", item_group).strip()
-            step("row %d: %s x %s%s" % (i + 1, code, q, (" batch " + batch) if batch else ""),
-                 lambda i=i, code=code, batch=batch, q=q, warehouse=warehouse:
-                     fill_row(i, code, batch, q, warehouse))
-            lines_out.append({"materialCode": code, "batchCode": batch, "qty": q,
-                              "warehouse": warehouse, "filled": True})
+        # ================== THE OPERATOR'S WAY (recording 2026-12-04 16:16) ==================
+        # Lines are NOT typed product by product. The voucher is LINKED to the PMR and PACT fills
+        # the lines itself:  Link = "Production Material Request" -> Pending List [Open] -> Search
+        # window: tick the PMR -> Ok -> "Link Info": tick the lines -> Ok -> the grid fills
+        # (Warehouse, Stage, Product, PMR Qty, Qty = PMR Qty). Then per line: click Qty, type the
+        # quantity, ENTER -> "Generate Batch Numbers" popup: quantity on the batch's row, footer
+        # "Added: Batch Numbers X of Y", Save. Finally toolbar Post -> "Saved as SIP-26-27/nnnn".
+        # Only the SCANNED materials are ticked in Link Info (partial posting).
+        def dump(tag):
+            """Every visible element with its rect -> logs/si_dump_<tag>.txt (for tuning)."""
+            try:
+                w = win(refresh=True); n_ = 0
+                with open(os.path.join(HERE, "logs", "si_dump_%s.txt" % tag), "w", encoding="utf-8") as f:
+                    for d in w.descendants():
+                        try:
+                            e = d.element_info; q = d.rectangle()
+                            if q.width() <= 0 or q.height() <= 0: continue
+                            f.write("%-13s aid=%-24s rect=%d,%d,%d,%d name=%s\n" % (
+                                e.control_type, (e.automation_id or "")[:24], q.left, q.top, q.right, q.bottom,
+                                (e.name or "")[:80]))
+                            n_ += 1
+                        except Exception: pass
+                log("  dump %s: %d elements" % (tag, n_))
+            except Exception as e:
+                log("  dump %s failed: %s" % (tag, e))
+
+        def popup(title, timeout=15):
+            """The container of a PACT popup titled `title` (its title is a Text): the smallest
+            ancestor of the title that is a real panel (>= 300x150)."""
+            end_ = _t.time() + timeout
+            while _t.time() < end_:
+                w = win(refresh=True)
+                for tt in onscreen(w, title, "Text"):
+                    p_ = tt
+                    for _ in range(8):
+                        try: p_ = p_.parent()
+                        except Exception: break
+                        try:
+                            r = p_.rectangle()
+                            if r.width() >= 300 and r.height() >= 150: return p_
+                        except Exception: pass
+                _t.sleep(0.8)
+            return None
+
+        def inside(r, box):
+            return box.left <= r.left and r.right <= box.right + 2 and box.top <= r.top and r.bottom <= box.bottom + 2
+
+        def click_icon_label(box, label):
+            """PACT toolbar/popup buttons are an icon with a Text label under it: click just above."""
+            br = box.rectangle()
+            labs = [d for d in box.descendants(control_type="Text")
+                    if (d.element_info.name or "").strip() == label and d.rectangle().width() > 0
+                    and inside(d.rectangle(), br)]
+            if not labs: raise RuntimeError("no %r button in this window" % label)
+            q = min(labs, key=lambda d: d.rectangle().top).rectangle()
+            mouse.click(coords=((q.left + q.right) // 2, q.top - 12)); _t.sleep(1.5)
+
+        def row_texts(item):
+            return [x for x in (ctext(c) for c in item.children()) if x]
+
+        def tick_row(item, what):
+            cbs = item.descendants(control_type="CheckBox")
+            if cbs:
+                cb = cbs[0]
+                try:
+                    if cb.iface_toggle.CurrentToggleState == 1: return
+                except Exception: pass
+                q = cb.rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(0.6)
+                try:
+                    if cb.iface_toggle.CurrentToggleState != 1:
+                        raise RuntimeError("could not tick %s" % what)
+                except RuntimeError: raise
+                except Exception: pass
+                return
+            raise RuntimeError("no checkbox on the %s row" % what)
+
+        pmr_doc = pmr_no if pmr_no.upper().startswith("PMR") else "PMR-" + pmr_no
+
+        def link_pmr():
+            combos = [d for d in win(refresh=True).descendants(control_type="ComboBox")
+                      if (d.element_info.automation_id or "") == AID_LINK_DOC and d.rectangle().width() > 0]
+            if not combos: raise RuntimeError("Link combo (%s) not found" % AID_LINK_DOC)
+            combo_walk(combos[0], "Production Material Request")
+            guard_prompts("after Link")
+            opens = onscreen(win(refresh=True), "[Open]", "Text")
+            if not opens: raise RuntimeError("Pending List [Open] not found")
+            q = opens[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2))
+            box = popup("Search")
+            if box is None: dump("no_search"); raise RuntimeError("the PMR Search window did not open")
+            if NOSAVE: dump("search")
+            br = box.rectangle()
+            eds = sorted([e for e in box.descendants(control_type="Edit")
+                          if e.rectangle().width() > 80 and inside(e.rectangle(), br)],
+                         key=lambda e: (e.rectangle().top, -e.rectangle().left))
+            if eds:                                  # the free-text search box, right of "Contains"
+                q = eds[0].rectangle()
+                mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(0.4)
+                send_keys("^a{BACKSPACE}"); type_text(pmr_no); send_keys("{ENTER}"); _t.sleep(3.0)
+            hit = None
+            for _ in range(3):
+                for it in box.descendants(control_type="DataItem"):
+                    if any(t.upper() == pmr_doc.upper() for t in row_texts(it)): hit = it; break
+                if hit: break
+                _t.sleep(2.0)
+            if hit is None: dump("search_nohit"); raise RuntimeError("%s is not in the Pending List" % pmr_doc)
+            tick_row(hit, pmr_doc)
+            click_icon_label(box, "Ok")
+            log("    linked", pmr_doc)
+
+        # The scanned lines, grouped by material: total qty and its batches.
+        want = {}
+        for l in rows:
+            code = str(l.get("materialCode") or "").strip().upper()
+            if not code: continue
+            g = want.setdefault(code, {"qty": 0.0, "batches": []})
+            q_ = float(qty(l.get("qty")))
+            g["qty"] += q_
+            g["batches"].append((str(l.get("batchCode") or "").strip(), q_))
+
+        def pick_link_lines():
+            box = popup("Link Info")
+            if box is None: dump("no_linkinfo"); raise RuntimeError("Link Info did not open")
+            if NOSAVE: dump("linkinfo")
+            found = set()
+            for _scroll in range(15):
+                for it in box.descendants(control_type="DataItem"):
+                    tx = [t.upper() for t in row_texts(it)]
+                    for code in want:
+                        if code in tx and code not in found:
+                            tick_row(it, code); found.add(code); log("    ticked", code, tx[:8])
+                if found >= set(want): break
+                try:
+                    gr = [d for d in box.descendants(control_type="DataGrid")][0]
+                    sc = gr.iface_scroll
+                    if sc.CurrentVerticalScrollPercent >= 99.5: break
+                    sc.SetScrollPercent(-1, min(100.0, sc.CurrentVerticalScrollPercent + 25)); _t.sleep(0.8)
+                except Exception: break
+            missing = set(want) - found
+            if missing:
+                dump("linkinfo_missing")
+                raise RuntimeError("PMR %s has no line for %s" % (pmr_doc, ", ".join(sorted(missing))))
+            click_icon_label(box, "Ok")
+            _t.sleep(2.5)
+
+        def grid_codes():
+            g = grid_el(); hr = header_rect(g, "Product Code"); out = {}
+            for it in g.descendants(control_type="DataItem"):
+                cs = [c for c in it.children() if c.element_info.control_type == "Custom"]
+                if not cs: continue
+                try: n = int((ctext(cs[0]) or "").strip())
+                except Exception: continue
+                for c in it.descendants(control_type="Custom"):
+                    r = c.rectangle()
+                    if abs(r.left - hr.left) <= 3 and abs(r.right - hr.right) <= 3:
+                        v = ctext(c).upper()
+                        if v: out.setdefault(v, []).append(n)
+            return out
+
+        def batch_lines(n, code, total, batches):
+            show_col("Qty")
+            pt = click_cell(n, "Qty")
+            mouse.click(coords=pt); _t.sleep(0.6)            # second click: edit mode (operator's way)
+            send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+            type_text(("%f" % total).rstrip("0").rstrip(".")); _t.sleep(0.3)
+            send_keys("{ENTER}")                               # opens "Generate Batch Numbers"
+            box = popup("Generate Batch Numbers", timeout=12)
+            if box is None: dump("no_batchpopup_%d" % n); raise RuntimeError("Enter on Qty did not open Generate Batch Numbers")
+            if NOSAVE and n == 1: dump("batchpopup")
+            br = box.rectangle()
+            qh = [d.rectangle() for d in box.descendants(control_type="HeaderItem")
+                  if (d.element_info.name or "").strip() == "Quantity" and inside(d.rectangle(), br)]
+            if not qh: dump("batch_noqtycol"); raise RuntimeError("no Quantity column in Generate Batch Numbers")
+            qh = qh[0]
+            for bcode, bq in batches:
+                row = None
+                for it in box.descendants(control_type="DataItem"):
+                    if any(t.upper() == bcode.upper() for t in row_texts(it)): row = it; break
+                if row is None: dump("batch_missing"); raise RuntimeError("batch %s is not offered for %s" % (bcode, code))
+                cell = None
+                for c in row.descendants(control_type="Custom"):
+                    r = c.rectangle()
+                    if abs(r.left - qh.left) <= 3 and abs(r.right - qh.right) <= 3: cell = r; break
+                if cell is None: raise RuntimeError("no Quantity cell on batch row %s" % bcode)
+                cpt = ((cell.left + cell.right) // 2, (cell.top + cell.bottom) // 2)
+                mouse.click(coords=cpt); _t.sleep(0.5); mouse.click(coords=cpt); _t.sleep(0.5)
+                send_keys("^a{BACKSPACE}"); type_text(("%f" % bq).rstrip("0").rstrip(".")); send_keys("{TAB}"); _t.sleep(1.0)
+            foot = [ (d.element_info.name or "") for d in box.descendants(control_type="Text")
+                     if (d.element_info.name or "").strip().lower().startswith("added")]
+            log("    batch popup:", foot[:1])
+            m = re.search(r"([\d,\.]+)\s+of\s+([\d,\.]+)", foot[0] if foot else "")
+            if not m or not same_number(m.group(1), total) or not same_number(m.group(2), total):
+                if NOSAVE: shot("stock_issue_batch_row%d" % n)
+                raise RuntimeError("batch popup says %r, wanted %s of %s" % (foot[:1], total, total))
+            if NOSAVE: shot("stock_issue_batch_row%d" % n)
+            click_icon_label(box, "Save")
+            if popup("Generate Batch Numbers", timeout=2) is not None:
+                raise RuntimeError("Generate Batch Numbers did not close after Save")
+            got = cell_value(n, "Qty")
+            if not same_number(got, total): raise RuntimeError("Qty shows %r, wanted %s" % (got, total))
+
+        step("Link = Production Material Request, tick %s" % pmr_doc, link_pmr)
+        step("Link Info: tick %s" % ", ".join(sorted(want)), pick_link_lines)
+        codes = grid_codes()
+        log("    grid lines:", codes)
+        extra = set(codes) - set(want)
+        if extra: raise RuntimeError("the grid has lines we did not ask for: %s" % ", ".join(sorted(extra)))
+        for code, g in want.items():
+            rows_ = codes.get(code) or []
+            if len(rows_) != 1:
+                raise RuntimeError("%s is on %d grid lines (%s) - only one line per material is handled"
+                                   % (code, len(rows_), rows_))
+            step("line %d: %s x %s (%s)" % (rows_[0], code, g["qty"], ", ".join("%s=%s" % b for b in g["batches"])),
+                 lambda n=rows_[0], code=code, g=g: batch_lines(n, code, g["qty"], g["batches"]))
+            for bcode, bq in g["batches"]:
+                lines_out.append({"materialCode": code, "batchCode": bcode, "qty": bq, "filled": True})
 
         # What PACT thinks it owes (PMR Qty) vs what we typed (Qty) is visible in the grid; a
         # mismatch means the wrong row bound, so the supervised run must eyeball it before Save.
@@ -945,7 +1155,7 @@ def live_run(req):
                          note="form filled; Save skipped because C:\\pact\\ARM_SI_POST is absent")
             return
 
-        step("Save", save_form)
+        step("Post", post_form)
         voucher_no, full = saved_banner()
         if voucher_no:
             ledger_put(dedupe, voucher_no)                  # record BEFORE anything else can fail
@@ -954,7 +1164,7 @@ def live_run(req):
         if not voucher_no:
             shot("stock_issue_no_number")
             write_result("error", None, lines_out,
-                         note="Save clicked but no 'Saved as' number read - CHECK PACT before re-queueing")
+                         note="Post clicked but no 'Saved as' number read - CHECK PACT before re-queueing")
             return
         write_result("ok", voucher_no, lines_out, note=full[:400])
     except DesktopLocked as e:
