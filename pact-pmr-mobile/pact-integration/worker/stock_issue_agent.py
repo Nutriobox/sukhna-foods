@@ -528,6 +528,17 @@ def live_run(req):
         type_text(text); _t.sleep(wait)
         send_keys("{ENTER}"); _t.sleep(0.6)
 
+    # Doc Date sits at fx 0.1999, fy 0.3084 (CONFIRMED). It is a ComboBox date picker, so an Edit
+    # lookup on its auto_id times out -- click the cell and type, as the PMR agent does for dates.
+    DATE_POS = (0.1999, 0.3084)
+
+    def set_date_at(fx, fy, val):
+        x, y = _xy(fx, fy)
+        mouse.click(coords=(x, y)); _t.sleep(0.5)
+        send_keys("^a{BACKSPACE}"); _t.sleep(0.15)
+        send_keys(str(val), with_spaces=True); _t.sleep(0.3)
+        send_keys("{TAB}"); _t.sleep(0.5)
+
     def pick_location():
         """Fill the "Voucher Prefix" dialog and press Ok. It has TWO combos: Item Group (where the
         queued item_group goes -- Dry Store / Cold Store) and Location (Factory in the recording).
@@ -567,8 +578,8 @@ def live_run(req):
     try:
         log("stock issue: PMR %s, %s, %d line(s), date %s" % (pmr_no, item_group, len(rows), DMY))
         step("open Issued to Production", open_stock_issue)
-        step("Location = %s" % item_group, pick_location)
-        step("Date = %s" % DMY,            lambda: set_edit_by_aid(AID_DATE, DMY))
+        step("Item Group = %s" % item_group, pick_location)
+        step("Doc Date = %s" % DMY,        lambda: set_date_at(DATE_POS[0], DATE_POS[1], DMY))
         if AID_PMR_REF and pmr_no:
             step("PMR ref = %s" % pmr_no,  lambda: set_edit_by_aid(AID_PMR_REF, pmr_no))
 
