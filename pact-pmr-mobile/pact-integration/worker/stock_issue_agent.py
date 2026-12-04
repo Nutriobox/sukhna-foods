@@ -1111,10 +1111,24 @@ def live_run(req):
                     return (c.iface_value.CurrentValue or "").strip() == want_
                 except Exception: return False
             if not shows():
-                mouse.click(coords=((cr.left + cr.right) // 2, (cr.top + cr.bottom) // 2)); _t.sleep(1.2)
-                opts = [d for d in onscreen(win(refresh=True), want_, "Text") if d.rectangle().top >= cr.bottom - 2]
+                # 2026-12-04 19:15 (job 4, ~10 voucher tabs open) the list did not drop on the first
+                # click: retry -- wait longer, then close it and click the arrow again.
+                opts = []
+                for attempt in range(3):
+                    if attempt: guard_prompts("Link retry"); c = [d for d in win(refresh=True).descendants(control_type="ComboBox")
+                                  if (d.element_info.automation_id or "") == AID_LINK_DOC and d.rectangle().width() > 0][0]; cr = c.rectangle()
+                    x_ = cr.right - 10 if attempt == 2 else (cr.left + cr.right) // 2
+                    mouse.click(coords=(x_, (cr.top + cr.bottom) // 2))
+                    t_end = _t.time() + 1.2 + 2.0 * attempt
+                    while True:
+                        _t.sleep(0.6)
+                        opts = [d for d in onscreen(win(refresh=True), want_, "Text") if d.rectangle().top >= cr.bottom - 2]
+                        if opts or _t.time() > t_end: break
+                    if opts: break
+                    log("    Link list did not open (try %d)" % (attempt + 1))
+                    send_keys("{ESC}"); _t.sleep(1.0)
                 if not opts:
-                    dump("link_list"); send_keys("{ESC}")
+                    dump("link_list")
                     raise RuntimeError("%r is not offered in the Link list" % want_)
                 q = opts[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(1.5)
             if not shows():
