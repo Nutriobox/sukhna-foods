@@ -204,6 +204,23 @@ def live_run(req):
 
     # ---------------- window handling (same proven path as pmr_agent.py) ----------------
     _fast = {}
+    def _front(hwnd):
+        """Put PACT on top. Every field below is a raw coordinate click, so any window lying over
+        PACT eats the clicks and keystrokes. CONFIRMED 2026-12-04: the scheduled task's own console
+        sat over the grid during the 5th supervised run (the PMR agent already does this)."""
+        import ctypes
+        u = ctypes.windll.user32
+        try:
+            con = ctypes.windll.kernel32.GetConsoleWindow()
+            if con: u.ShowWindow(con, 6)                                    # SW_MINIMIZE our console
+        except Exception: pass
+        try:
+            u.ShowWindow(hwnd, 9)                                           # SW_RESTORE if minimized
+            u.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)  # HWND_TOPMOST, no move/size
+            u.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)  # back to NOTOPMOST, stays on top
+            u.SetForegroundWindow(hwnd)
+        except Exception: pass
+
     def _pact_hwnd_sized():
         """Find the real PACT shell window (NOT the 1x1 'GDI+ Window' helper), un-minimize it and
         size it to exactly 1366x728 at (0,0). CONFIRMED for the PMR agent: coordinate clicks miss a
@@ -216,6 +233,7 @@ def live_run(req):
         if h0 and user32.IsWindow(h0) and not user32.IsIconic(h0) and not user32.IsZoomed(h0):
             r0 = wintypes.RECT(); user32.GetWindowRect(h0, ctypes.byref(r0))
             if (r0.left, r0.top, r0.right - r0.left, r0.bottom - r0.top) == (0, 0, 1366, 728):
+                _front(h0)
                 return h0
         EnumProc = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
         hits = []
@@ -246,6 +264,7 @@ def live_run(req):
                 if rc.right - rc.left < 1340 or rc.bottom - rc.top < 700:
                     raise DesktopLocked("PACT window is only %dx%d - close the remote window and retry"
                                         % (rc.right - rc.left, rc.bottom - rc.top))
+        _front(hwnd)
         _fast["hwnd"] = hwnd
         return hwnd
 
@@ -345,6 +364,8 @@ def live_run(req):
     def shot(name):
         """Screenshot of the box screen to C:\\pact\\logs\\<name>.png (diagnostics; never fails a run)."""
         try:
+            try: _front(_pact_hwnd_sized()); _t.sleep(0.6)
+            except Exception: pass
             import subprocess
             p = os.path.join(HERE, "logs", name + ".png").replace("'", "")
             ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; "
@@ -619,6 +640,8 @@ def live_run(req):
                 # Walk right to BatchNo. The grid scrolls itself as focus moves.
                 send_keys("{TAB %d}" % TABS_QTY_TO_BATCH); _t.sleep(0.8)
                 type_text(batch); _t.sleep(1.5)
+                if i == 0 and NOSAVE:
+                    shot("stock_issue_row1_batch")   # grid scrolled right: shows which column got the batch
                 send_keys("{ENTER}"); _t.sleep(0.6)
                 # Back to the left edge so the next row starts from a known place.
                 send_keys("{HOME}"); _t.sleep(0.5)
