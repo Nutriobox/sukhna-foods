@@ -578,18 +578,24 @@ def live_run(req):
                     w = win(refresh=True)
                     if find_tile(w) is not None: break
                     _t.sleep(3.0)
-        tile = find_tile(win(refresh=True))
-        if tile is None:
-            raise RuntimeError("Flows tile not found: no Buttons under the %r header" % TILE_GROUP)
-        q = tile.rectangle()
-        mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(5.0)
-        dismiss_message("after opening the Stock Issue Voucher tile")
+        # The dashboard panels say "Loading . . ." for a while; a tile clicked before they finish
+        # does nothing (CONFIRMED 2026-12-04 17:23, right after a PMR run). Wait them out.
+        for _i in range(20):
+            if not onscreen(win(refresh=True), "Loading . . .", "Text"): break
+            _t.sleep(2.0)
         # Nothing below may type a single key until we KNOW the voucher is what is showing:
         # CONFIRMED 2026-12-04 14:47 -- after a PMR run the tile click left PACT on another
         # screen and the coordinate steps typed Item Group / date / narration into it.
-        for _i in range(6):
-            if by_aid(AID_LOC_DIALOG) or on_voucher_form(): return
-            _t.sleep(2.5)
+        for attempt in range(2):
+            tile = find_tile(win(refresh=True))
+            if tile is None:
+                raise RuntimeError("Flows tile not found: no Buttons under the %r header" % TILE_GROUP)
+            q = tile.rectangle()
+            mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(5.0)
+            for _i in range(6):
+                if by_aid(AID_LOC_DIALOG) or on_voucher_form(): return
+                _t.sleep(2.5)
+            log("  tile click #%d opened nothing - %s" % (attempt + 1, "retrying" if attempt == 0 else "giving up"))
         raise RuntimeError("the Stock Issue Voucher did not open (no Voucher Prefix dialog, no voucher form)")
 
     def on_voucher_form():
