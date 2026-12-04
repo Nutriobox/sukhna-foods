@@ -1089,20 +1089,40 @@ def live_run(req):
             opens = onscreen(win(refresh=True), "[Open]", "Text")
             if not opens: raise RuntimeError("Pending List [Open] not found")
             q = opens[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2))
-            box = popup("Search")
-            if box is None: dump("no_search"); raise RuntimeError("the PMR Search window did not open")
+            # The real Search window is recognised by its grid's "Linked" column; a plain "Search"
+            # label already sits on the form (CONFIRMED 17:46 -- matching the title found that).
+            sgrid = None
+            for _ in range(25):
+                w = win(refresh=True)
+                for d in w.descendants(control_type="DataGrid"):
+                    try:
+                        if d.rectangle().width() > 0 and any((h.element_info.name or "").strip() == "Linked"
+                                                             for h in d.descendants(control_type="HeaderItem")):
+                            sgrid = d; break
+                    except Exception: pass
+                if sgrid is not None: break
+                _t.sleep(1.0)
+            if sgrid is None: dump("no_search"); raise RuntimeError("the PMR Search window did not open")
+            box = sgrid
+            for _ in range(6):
+                try:
+                    p_ = box.parent(); r_ = p_.rectangle()
+                    box = p_
+                    if r_.width() >= 450 and r_.height() >= 300 and r_.top < sgrid.rectangle().top - 40: break
+                except Exception: break
             if NOSAVE: dump("search")
-            br = box.rectangle()
+            br = box.rectangle(); gtop = sgrid.rectangle().top
             eds = sorted([e for e in box.descendants(control_type="Edit")
-                          if e.rectangle().width() > 80 and inside(e.rectangle(), br)],
-                         key=lambda e: (e.rectangle().top, -e.rectangle().left))
+                          if e.rectangle().width() > 80 and inside(e.rectangle(), br) and e.rectangle().bottom <= gtop],
+                         key=lambda e: -e.rectangle().left)
             if eds:                                  # the free-text search box, right of "Contains"
                 q = eds[0].rectangle()
                 mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(0.4)
                 send_keys("^a{BACKSPACE}"); type_text(pmr_no); send_keys("{ENTER}"); _t.sleep(3.0)
+                log("    searched %r in the PMR list" % pmr_no)
             hit = None
             for _ in range(3):
-                for it in box.descendants(control_type="DataItem"):
+                for it in sgrid.descendants(control_type="DataItem"):
                     if any(t.upper() == pmr_doc.upper() for t in row_texts(it)): hit = it; break
                 if hit: break
                 _t.sleep(2.0)
