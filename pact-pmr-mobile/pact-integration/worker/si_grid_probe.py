@@ -62,7 +62,9 @@ def headers(g):
     return [n for _, n in out]
 
 def rows(g):
-    return [d for d in g.children() if d.element_info.control_type == "DataItem"]
+    # DataItems sit under PART_RowsPresenter, not directly under the grid.
+    rs = [d for d in g.descendants(control_type="DataItem")]
+    return sorted(rs, key=lambda d: d.rectangle().top)
 
 def cells(row):
     return [c for c in row.children() if c.element_info.control_type == "Custom"]
