@@ -167,40 +167,27 @@ def main():
                 try: return ed.window_text()
                 except Exception as e: return "?%s" % e
         log("start value:", repr(val()))
-        send_keys("{F4}"); time.sleep(3.0); log("after F4:", repr(val())); shot("nav_open")
-        for k in range(5):
-            send_keys("{DOWN}"); time.sleep(0.25); log("DOWN", k + 1, repr(val()))
-        for k in range(3):
-            t0 = time.time(); send_keys("{PGDN}"); time.sleep(0.5); log("PGDN", k + 1, repr(val()), "%.1fs" % (time.time() - t0))
-        send_keys("{END}"); time.sleep(0.8); log("END", repr(val()))
-        for k in range(3):
-            send_keys("{UP}"); time.sleep(0.25); log("UP", k + 1, repr(val()))
-        send_keys("^{END}"); time.sleep(0.8); log("CTRL+END", repr(val()))
-        send_keys("^{HOME}"); time.sleep(0.8); log("CTRL+HOME", repr(val()))
-
-        # ---- sorted-list seek ----
-        t = CODE.strip().lower()
-        def k(): return (val() or "").strip().lower()
-        t0 = time.time(); steps = 0
-        def press(key, n):
-            nonlocal steps
-            last = None; same = 0
-            for _ in range(n):
-                v = k()
-                if key in ("{PGDN}", "{DOWN}") and v >= t: return v
-                if key in ("{PGUP}", "{UP}") and v <= t: return v
-                if v == last:
-                    same += 1
-                    if same >= 3: return v
-                else: same = 0; last = v
-                send_keys(key); time.sleep(0.25 if key in ("{DOWN}", "{UP}") else 0.45); steps += 1
-            return k()
-        press("{PGDN}", 200); log("  after PGDN walk:", repr(val()))
-        press("{PGUP}", 200); log("  after PGUP walk:", repr(val()))
-        press("{DOWN}", 80);  log("  after DOWN walk:", repr(val()))
-        press("{UP}", 80);    log("  after UP walk:", repr(val()))
-        press("{DOWN}", 80)
-        log("SEEK result %r for %r in %d keys, %.1fs" % (val(), CODE, steps, time.time() - t0))
+        send_keys("{F4}"); time.sleep(3.0); log("after F4:", repr(val()))
+        send_keys("{DOWN}"); time.sleep(0.4); log("first row:", repr(val()))
+        t = CODE.strip().upper()
+        def k(): return (val() or "").strip().upper()
+        t0 = time.time(); reads = 0
+        def move(key, n):
+            nonlocal reads
+            before = k()
+            send_keys("{%s %d}" % (key, n)); time.sleep(0.6 + n * 0.004); reads += 1
+            after = k()
+            log("   %s %d: %r -> %r" % (key, n, before, after))
+            return after != before
+        for n in (200, 40, 8, 1):
+            while k() < t:
+                if not move("DOWN", n): break          # stuck: end of list
+            while k() > t and n > 1:
+                if not move("UP", n): break
+            if k() == t: break
+        while k() > t:
+            if not move("UP", 1): break
+        log("SEEK result %r for %r in %d reads, %.1fs" % (val(), CODE, reads, time.time() - t0))
         shot("nav_found")
         if k() == t:
             send_keys("{ENTER}"); time.sleep(2.0)
