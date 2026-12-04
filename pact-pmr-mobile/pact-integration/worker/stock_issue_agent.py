@@ -620,31 +620,174 @@ def live_run(req):
             step("Narration = %s" % note_txt, _narr)
 
         # ---- one grid row per queued line -------------------------------------------------
-        # Only Warehouse (0.0805), Product Code (0.2108) and Qty (0.5915) are on screen. BatchNo
-        # (1.2504) and Batch Allocation (1.1772) are off to the right, so they cannot be clicked:
-        # the row is walked with TAB, which scrolls the grid as the focus moves. The number of
-        # TABs between Qty and BatchNo depends on which cells PACT lets you focus (computed
-        # columns like Product Name, Units, PMR Qty and Value are usually skipped), so it is a
-        # setting, not a constant -- confirm it on the first supervised run and adjust.
-        TABS_QTY_TO_BATCH = int(os.environ.get("SI_TABS_QTY_TO_BATCH", "9"))
+        # CONFIRMED 2026-12-04 (si_grid_probe.py on the box): the line grid is a real WPF DataGrid
+        # (auto_id GrdBody). On the box screen it is only ~706 px wide, so every column right of
+        # Units (Qty, BatchNo, ...) is OFF-SCREEN until the grid is scrolled sideways -- the fixed
+        # GRID fractions above came from the operator's 1918-px screen and must NOT be clicked.
+        # Rows are DataItems (virtualized; order them by the '#' cell). Cells are Custom elements
+        # whose left/right match their column header's, and their text reads back through UIA.
+        # Warehouse / Product Code are PACT lookup combos: TYPED TEXT IS DISCARDED (same as the PMR
+        # form's Group and Batch Allocation combos). Open the list with F4 and move with arrow keys;
+        # the cell's Edit shows the highlighted row's code, so we can read where we are. PgDn / End do
+        # nothing; "{DOWN n}" works. The Product Code list (~2400 rows) is sorted ascending
+        # (002, 50149, 50154, ..., FG0021, ...), so it is searched in strides of 200/40/8/1.
+        def grid_el():
+            g = [d for d in win(refresh=True).descendants(control_type="DataGrid")
+                 if (d.element_info.automation_id or "") == "GrdBody"]
+            if not g: raise RuntimeError("line grid (GrdBody) not found")
+            return g[0]
+
+        def header_rect(g, col):
+            for d in g.descendants(control_type="HeaderItem"):
+                if (d.element_info.name or "") == col:
+                    r = d.rectangle()
+                    if r.right - r.left < 400: return r
+            raise RuntimeError("grid column %r not found" % col)
+
+        def ctext(c):
+            out = []
+            for x in c.descendants():
+                try:
+                    ct = x.element_info.control_type
+                    if ct == "Text" and (x.element_info.name or "").strip():
+                        out.append(x.element_info.name.strip())
+                    elif ct == "Edit":
+                        v = x.iface_value.CurrentValue
+                        if v and v.strip(): out.append(v.strip())
+                except Exception: pass
+            return out[0] if out else ""
+
+        def grid_row(g, n):
+            """The DataItem whose '#' cell reads n (1-based)."""
+            for d in g.descendants(control_type="DataItem"):
+                cs = [c for c in d.children() if c.element_info.control_type == "Custom"]
+                if cs and ctext(cs[0]) == str(n): return d
+            raise RuntimeError("grid row %d not found" % n)
+
+        def grid_cell(n, col):
+            g = grid_el(); hr = header_rect(g, col); row = grid_row(g, n)
+            for c in row.descendants(control_type="Custom"):
+                r = c.rectangle()
+                if abs(r.left - hr.left) <= 3 and abs(r.right - hr.right) <= 3:
+                    return g, c
+            raise RuntimeError("row %d has no %r cell" % (n, col))
+
+        def show_col(col):
+            """Scroll the grid sideways until column `col` is fully inside the visible grid."""
+            for _ in range(25):
+                g = grid_el(); gr = g.rectangle(); hr = header_rect(g, col)
+                if hr.left >= gr.left + 2 and hr.right <= gr.right - 20: return
+                try:
+                    sc = g.iface_scroll; hp = sc.CurrentHorizontalScrollPercent
+                    step_ = 8.0 if hr.right > gr.right - 20 else -8.0
+                    sc.SetScrollPercent(max(0.0, min(100.0, hp + step_)), -1); _t.sleep(0.4)
+                except Exception as e:
+                    raise RuntimeError("cannot scroll the grid to %r: %s" % (col, e))
+            raise RuntimeError("column %r never came into view" % col)
+
+        def scroll_home():
+            try: grid_el().iface_scroll.SetScrollPercent(0.0, -1); _t.sleep(0.4)
+            except Exception: pass
+
+        def click_cell(n, col):
+            show_col(col)
+            g, c = grid_cell(n, col); r = c.rectangle(); gr = g.rectangle()
+            pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+            if not (gr.left < pt[0] < gr.right and gr.top < pt[1] < gr.bottom):
+                raise RuntimeError("row %d %r cell is not visible (%s)" % (n, col, r))
+            mouse.click(coords=pt); _t.sleep(0.8)
+            return pt
+
+        def cell_editor(n, col):
+            """Put the cell into edit mode and return its Edit element (retrying the click / F2)."""
+            pt = click_cell(n, col)
+            for how in ("look", "click", "f2"):
+                if how == "click": mouse.click(coords=pt); _t.sleep(0.8)
+                if how == "f2": send_keys("{F2}"); _t.sleep(0.8)
+                _, c = grid_cell(n, col)
+                eds = c.descendants(control_type="Edit")
+                if eds: return eds[0]
+            raise RuntimeError("row %d %r cell would not enter edit mode" % (n, col))
+
+        def cell_value(n, col):
+            show_col(col)
+            _, c = grid_cell(n, col)
+            return ctext(c)
+
+        def pick_from_list(n, col, target, sorted_list):
+            """Open the lookup list of row n's `col` cell and walk it to `target` (case-insensitive).
+            sorted_list: stride search; otherwise a one-row-at-a-time walk (short lists)."""
+            ed = cell_editor(n, col)
+            def k():
+                try: return (ed.iface_value.CurrentValue or "").strip().upper()
+                except Exception: return ""
+            t = target.strip().upper()
+            send_keys("{F4}"); _t.sleep(2.5)
+            send_keys("{DOWN}"); _t.sleep(0.4)
+            def move(key, n_):
+                before = k(); send_keys("{%s %d}" % (key, n_)); _t.sleep(0.5 + n_ * 0.004)
+                return k() != before
+            if sorted_list:
+                for n_ in (200, 40, 8, 1):
+                    while k() < t:
+                        if not move("DOWN", n_): break
+                    while k() > t and n_ > 1:
+                        if not move("UP", n_): break
+                    if k() == t: break
+                while k() > t:
+                    if not move("UP", 1): break
+            else:
+                for _ in range(300):
+                    if k() == t: break
+                    if not move("DOWN", 1): break
+            got = k()
+            if got != t:
+                send_keys("{ESC}"); _t.sleep(0.6)
+                raise RuntimeError("%r not found in the %s list (stopped at %r)" % (target, col, got))
+            send_keys("{ENTER}"); _t.sleep(1.5)
+            shown = cell_value(n, col).upper()
+            if shown != t:
+                raise RuntimeError("%s shows %r after picking %r" % (col, shown, target))
+
+        def type_cell(n, col, text):
+            click_cell(n, col)
+            send_keys("{F2}"); _t.sleep(0.3)
+            send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
+            type_text(text); _t.sleep(0.3)
+            send_keys("{TAB}"); _t.sleep(0.8)
+
+        def same_number(a, b):
+            try: return abs(float(str(a).replace(",", "")) - float(str(b).replace(",", ""))) < 1e-6
+            except Exception: return False
 
         def fill_row(i, code, batch, q, warehouse):
-            fy = GRID["row1_y"] + i * GRID["row_dy"]
-            # Warehouse first -- the operator's own order, and PACT filters the product list by it.
+            n = i + 1
+            scroll_home()
             if warehouse:
-                cell_lookup(GRID["wh_x"], fy, warehouse)
-            # Product Code is an autocomplete lookup: type, let it filter, Enter to bind the row.
-            cell_lookup(GRID["code_x"], fy, code)
-            cell_type(GRID["qty_x"], fy, q, commit="")      # stay in the Qty cell
+                try:
+                    pick_from_list(n, "Warehouse", warehouse, sorted_list=False)
+                    log("    warehouse =", warehouse)
+                except RuntimeError as e:
+                    log("    warehouse not set (%s) - PACT default stands" % e)
+            pick_from_list(n, "Product Code", code, sorted_list=True)
+            log("    product =", code, "/", cell_value(n, "Product Name"))
+            type_cell(n, "Qty", q)
+            got_q = cell_value(n, "Qty")
+            if not same_number(got_q, q):
+                raise RuntimeError("Qty shows %r, wanted %s" % (got_q, q))
             if batch:
-                # Walk right to BatchNo. The grid scrolls itself as focus moves.
-                send_keys("{TAB %d}" % TABS_QTY_TO_BATCH); _t.sleep(0.8)
-                type_text(batch); _t.sleep(1.5)
-                if i == 0 and NOSAVE:
-                    shot("stock_issue_row1_batch")   # grid scrolled right: shows which column got the batch
-                send_keys("{ENTER}"); _t.sleep(0.6)
-                # Back to the left edge so the next row starts from a known place.
-                send_keys("{HOME}"); _t.sleep(0.5)
+                try:
+                    pick_from_list(n, "BatchNo", batch, sorted_list=False)
+                except RuntimeError as e:
+                    # Not a lookup after all? Then it is a text cell: type it and read it back.
+                    log("    BatchNo list pick failed (%s) - typing it" % e)
+                    type_cell(n, "BatchNo", batch)
+                got_b = cell_value(n, "BatchNo")
+                if got_b.upper() != batch.upper():
+                    raise RuntimeError("BatchNo shows %r, wanted %s" % (got_b, batch))
+            if NOSAVE:
+                shot("stock_issue_row%d" % n)
+            scroll_home()
 
         for i, l in enumerate(rows):
             code  = str(l.get("materialCode") or "").strip()
@@ -653,7 +796,8 @@ def live_run(req):
             # The queued line may carry its warehouse; when it does not, PACT's default stands.
             # TODO: the app merges a batch's warehouses into one lot, so it does not send this yet.
             # Until it does, a material held in several stores is issued from whichever PACT picks.
-            warehouse = str(l.get("warehouse") or "").strip()
+            warehouse = str(l.get("warehouse") or "").strip() or \
+                        os.environ.get("SI_DEFAULT_WAREHOUSE", item_group).strip()
             step("row %d: %s x %s%s" % (i + 1, code, q, (" batch " + batch) if batch else ""),
                  lambda i=i, code=code, batch=batch, q=q, warehouse=warehouse:
                      fill_row(i, code, batch, q, warehouse))
