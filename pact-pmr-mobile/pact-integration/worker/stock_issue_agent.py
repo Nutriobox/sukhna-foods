@@ -446,20 +446,28 @@ def live_run(req):
     def guard_prompts(where):
         """PACT Yes/No questions. "Do you want Load Document?" (raised when focus leaves Doc No)
         is ALWAYS answered No -- Yes loads an existing voucher into this form. Any other Yes/No
-        question stops the run: the robot must not guess."""
-        w = win(refresh=True)
-        nos = onscreen(w, "No", "Text")
-        if not nos: return
-        texts = [(x.element_info.name or "").strip() for x in w.descendants(control_type="Text")]
-        q = [t for t in texts if t.endswith("?")]
-        if any("load document" in t.lower() for t in q):
-            lab = nos[0]; r = lab.rectangle(); cx = (r.left + r.right) // 2
-            log("  PACT asked %r (%s) -> No" % (q[:2], where))
-            mouse.click(coords=(cx, r.top - 12)); _t.sleep(1.2)
-            if onscreen(win(refresh=True), "No", "Text"):
-                raise RuntimeError("could not dismiss the Load Document prompt")
-            return
-        if q:
+        question stops the run: the robot must not guess. The question is its OWN top-level
+        window (CONFIRMED 2026-12-04 run 9: searching inside the main window missed it and the
+        run hung behind it), so every window of the PACT process is searched. Answered with the
+        MOUSE only: the prompt opens with focus on Yes, so a stray Enter would load the voucher."""
+        import ctypes
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(_pact_hwnd_sized(), ctypes.byref(pid))
+        for top in Desktop(backend="uia").windows(process=pid.value):
+            try:
+                texts = [x for x in top.descendants(control_type="Text")
+                         if x.rectangle().width() > 0]
+            except Exception:
+                continue
+            names = [(x.element_info.name or "").strip() for x in texts]
+            q = [t for t in names if t.endswith("?")]
+            nos = [x for x in texts if (x.element_info.name or "").strip() == "No"]
+            if not q or not nos: continue
+            if any("load document" in t.lower() for t in q):
+                r = nos[0].rectangle(); cx = (r.left + r.right) // 2
+                log("  PACT asked %r (%s) -> No" % (q[:2], where))
+                mouse.click(coords=(cx, r.top - 12)); _t.sleep(1.5)
+                continue
             raise RuntimeError("PACT is asking %r (%s) - stopping rather than guessing" % (q[:2], where))
 
     # ---------------- the flow ----------------
