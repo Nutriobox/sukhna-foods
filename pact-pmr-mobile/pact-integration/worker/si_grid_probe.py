@@ -100,12 +100,21 @@ def read_row(w, i, tag):
     log(tag, "row", i + 1, {k: v for k, v in out.items() if v})
     return out
 
+def header_rect(g, col):
+    for d in g.descendants(control_type="HeaderItem"):
+        if (d.element_info.name or "") == col: return d.rectangle()
+    raise RuntimeError("no column %r" % col)
+
 def cell(w, i, col):
-    g = grid(w); hs = headers(g); k = hs.index(col)
-    c = cells(rows(g)[i])[k]
-    try: c.iface_scroll_item.ScrollIntoView(); time.sleep(0.4)
-    except Exception as e: log("  ScrollIntoView", col, "->", e)
-    return c
+    """The row-i cell under column `col`, matched by x-position against the header (cell index
+    does not line up with header index)."""
+    g = grid(w); hr = header_rect(g, col); row = rows(g)[i]
+    cs = [c for c in row.descendants(control_type="Custom")]
+    log("  row cells:", [(c.rectangle().left, c.rectangle().right) for c in cs][:24])
+    for c in cs:
+        r = c.rectangle()
+        if abs(r.left - hr.left) <= 3 and abs(r.right - hr.right) <= 3: return c
+    raise RuntimeError("no cell under %r (header %s)" % (col, hr))
 
 def popups(tag):
     # WPF autocomplete lists live in their own Popup windows.
