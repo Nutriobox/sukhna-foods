@@ -1060,7 +1060,31 @@ def live_run(req):
             combos = [d for d in win(refresh=True).descendants(control_type="ComboBox")
                       if (d.element_info.automation_id or "") == AID_LINK_DOC and d.rectangle().width() > 0]
             if not combos: raise RuntimeError("Link combo (%s) not found" % AID_LINK_DOC)
-            combo_walk(combos[0], "Production Material Request")
+            # The Link drop-down is NOT editable (no Edit to read, CONFIRMED 17:39): open it and
+            # click the entry's own text, then confirm the combo now shows it.
+            want_ = "Production Material Request"
+            c = combos[0]; cr = c.rectangle()
+            def shows():
+                try:
+                    if any((x.element_info.name or "").strip() == want_ for x in c.descendants(control_type="Text")): return True
+                except Exception: pass
+                try:
+                    if (c.window_text() or "").strip() == want_: return True
+                except Exception: pass
+                try:
+                    return (c.iface_value.CurrentValue or "").strip() == want_
+                except Exception: return False
+            if not shows():
+                mouse.click(coords=((cr.left + cr.right) // 2, (cr.top + cr.bottom) // 2)); _t.sleep(1.2)
+                opts = [d for d in onscreen(win(refresh=True), want_, "Text") if d.rectangle().top >= cr.bottom - 2]
+                if not opts:
+                    dump("link_list"); send_keys("{ESC}")
+                    raise RuntimeError("%r is not offered in the Link list" % want_)
+                q = opts[0].rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(1.5)
+            if not shows():
+                dump("link_after")
+                raise RuntimeError("Link does not show %r after picking it" % want_)
+            log("    Link =", want_)
             guard_prompts("after Link")
             opens = onscreen(win(refresh=True), "[Open]", "Text")
             if not opens: raise RuntimeError("Pending List [Open] not found")
