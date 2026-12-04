@@ -940,13 +940,16 @@ def live_run(req):
                 while k() > t:
                     if not move("UP", 1): break
             else:
-                stuck = 0
                 for _ in range(300):
                     if k() == t: break
-                    if move("DOWN", 1): stuck = 0; continue
-                    stuck += 1
-                    if raw() and stuck >= 2: break   # same non-blank value twice: end of list
-                    if stuck >= 4: break
+                    if move("DOWN", 1): continue
+                    if raw(): break                  # same non-blank value: end of the list
+                    # Still blank after the waits: give the list more time WITHOUT pressing again
+                    # (another DOWN could skip past the target).
+                    for _w in range(6):
+                        _t.sleep(1.5)
+                        if raw(): break
+                    if not raw() or k() == t: break
             got = raw()
             if trail: log("    %s seek: %s" % (col, " ".join(trail[-40:])))
             if got != t:
