@@ -1250,6 +1250,26 @@ def live_run(req):
                   if (d.element_info.name or "").strip() == "Quantity" and inside(d.rectangle(), br)]
             if not qh: dump("batch_noqtycol"); raise RuntimeError("no Quantity column in Generate Batch Numbers")
             qh = qh[0]
+            def footer(b):
+                return [(d.element_info.name or "") for d in b.descendants(control_type="Text")
+                        if (d.element_info.name or "").strip().lower().startswith("added")]
+            def footer_ok(b, tot):
+                f_ = footer(b)
+                m_ = re.search(r"([\d,\.]+)\s+of\s+([\d,\.]+)", f_[0] if f_ else "")
+                return bool(m_) and same_number(m_.group(1), tot) and same_number(m_.group(2), tot)
+            def scan_box(b, bcode):
+                br_ = b.rectangle()
+                labs = [t.rectangle() for t in b.descendants(control_type="Text")
+                        if (t.element_info.name or "").strip() == "Scan Batch" and inside(t.rectangle(), br_)]
+                if not labs: log("    no Scan Batch box"); return
+                lr = labs[0]
+                eds = [e for e in b.descendants(control_type="Edit")
+                       if abs(e.rectangle().top - lr.top) <= 12 and e.rectangle().left > lr.left]
+                if not eds: log("    no Scan Batch edit"); return
+                q = eds[0].rectangle()
+                mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2)); _t.sleep(0.4)
+                send_keys("^a{BACKSPACE}"); type_text(bcode); _t.sleep(0.3); send_keys("{ENTER}"); _t.sleep(2.0)
+                log("    scanned %s into Scan Batch -> %s" % (bcode, footer(b)[:1]))
             def combo_texts(it):
                 """The Batch Number cell is a ComboBox whose text is not a Text element (CONFIRMED
                 18:13): try every UIA way of reading it."""
@@ -1290,10 +1310,17 @@ def live_run(req):
                     if abs(r.left - qh.left) <= 3 and abs(r.right - qh.right) <= 3: cell = r; break
                 if cell is None: raise RuntimeError("no Quantity cell on batch row %s" % bcode)
                 cpt = ((cell.left + cell.right) // 2, (cell.top + cell.bottom) // 2)
-                mouse.click(coords=cpt); _t.sleep(0.5); mouse.click(coords=cpt); _t.sleep(0.5)
-                send_keys("^a{BACKSPACE}"); type_text(("%f" % bq).rstrip("0").rstrip(".")); send_keys("{TAB}"); _t.sleep(1.0)
-            foot = [ (d.element_info.name or "") for d in box.descendants(control_type="Text")
-                     if (d.element_info.name or "").strip().lower().startswith("added")]
+                if len(batches) == 1:
+                    # The operator's way: the batch code into "Scan Batch" + Enter allocates the
+                    # line's quantity to that batch (recording 16:16, Tata Salt "1200 of 1200").
+                    scan_box(box, bcode)
+                    if footer_ok(box, total): break
+                    log("    Scan Batch did not allocate - typing the quantity instead")
+                # Typing into the Quantity cell: a single click did not open it (CONFIRMED 18:20).
+                mouse.double_click(coords=cpt); _t.sleep(0.6)
+                send_keys("^a{BACKSPACE}"); type_text(("%f" % bq).rstrip("0").rstrip(".")); _t.sleep(0.3)
+                send_keys("{ENTER}"); _t.sleep(1.2)
+            foot = footer(box)
             log("    batch popup:", foot[:1])
             m = re.search(r"([\d,\.]+)\s+of\s+([\d,\.]+)", foot[0] if foot else "")
             if not m or not same_number(m.group(1), total) or not same_number(m.group(2), total):
