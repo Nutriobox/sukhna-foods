@@ -1022,6 +1022,28 @@ def live_run(req):
                 _t.sleep(0.8)
             return None
 
+        def grid_with(header, timeout=20):
+            """The visible DataGrid that has a column named `header` (identifies a popup reliably)."""
+            end_ = _t.time() + timeout
+            while _t.time() < end_:
+                for d in win(refresh=True).descendants(control_type="DataGrid"):
+                    try:
+                        if d.rectangle().width() > 0 and any((h.element_info.name or "").strip() == header
+                                                             for h in d.descendants(control_type="HeaderItem")):
+                            return d
+                    except Exception: pass
+                _t.sleep(1.0)
+            return None
+
+        def popup_of(grid):
+            box = grid
+            for _ in range(6):
+                try:
+                    p_ = box.parent(); r_ = p_.rectangle(); box = p_
+                    if r_.width() >= 450 and r_.height() >= 250 and r_.top < grid.rectangle().top - 30: break
+                except Exception: break
+            return box
+
         def inside(r, box):
             return box.left <= r.left and r.right <= box.right + 2 and box.top <= r.top and r.bottom <= box.bottom + 2
 
@@ -1142,8 +1164,9 @@ def live_run(req):
             g["batches"].append((str(l.get("batchCode") or "").strip(), q_))
 
         def pick_link_lines():
-            box = popup("Link Info")
-            if box is None: dump("no_linkinfo"); raise RuntimeError("Link Info did not open")
+            lgrid = grid_with("Link Value")
+            if lgrid is None: dump("no_linkinfo"); raise RuntimeError("Link Info did not open")
+            box = popup_of(lgrid)
             if NOSAVE: dump("linkinfo")
             found = set()
             for _scroll in range(15):
@@ -1187,8 +1210,9 @@ def live_run(req):
             send_keys("^a{BACKSPACE}"); _t.sleep(0.1)
             type_text(("%f" % total).rstrip("0").rstrip(".")); _t.sleep(0.3)
             send_keys("{ENTER}")                               # opens "Generate Batch Numbers"
-            box = popup("Generate Batch Numbers", timeout=12)
-            if box is None: dump("no_batchpopup_%d" % n); raise RuntimeError("Enter on Qty did not open Generate Batch Numbers")
+            bgrid = grid_with("BalQty", timeout=12)
+            if bgrid is None: dump("no_batchpopup_%d" % n); raise RuntimeError("Enter on Qty did not open Generate Batch Numbers")
+            box = popup_of(bgrid)
             if NOSAVE and n == 1: dump("batchpopup")
             br = box.rectangle()
             qh = [d.rectangle() for d in box.descendants(control_type="HeaderItem")
@@ -1217,7 +1241,7 @@ def live_run(req):
                 raise RuntimeError("batch popup says %r, wanted %s of %s" % (foot[:1], total, total))
             if NOSAVE: shot("stock_issue_batch_row%d" % n)
             click_icon_label(box, "Save")
-            if popup("Generate Batch Numbers", timeout=2) is not None:
+            if grid_with("BalQty", timeout=3) is not None:
                 raise RuntimeError("Generate Batch Numbers did not close after Save")
             got = cell_value(n, "Qty")
             if not same_number(got, total): raise RuntimeError("Qty shows %r, wanted %s" % (got, total))
