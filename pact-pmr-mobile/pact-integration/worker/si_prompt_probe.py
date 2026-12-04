@@ -64,27 +64,40 @@ def main():
         r = W().rectangle()
         narr = (r.left + int(r.width() * 0.1347), r.top + int(r.height() * 0.3880))
         log("start: prompt", prompt(W()), "| focus", focus())
-        shot("0_start")
-        p = prompt(W())
-        if p:
-            mouse.click(coords=((p.left + p.right) // 2, p.top - 12)); time.sleep(1.5)
-            log("after No: prompt", prompt(W()), "| focus", focus())
-            shot("1_after_no")
-        mouse.click(coords=narr); time.sleep(1.5)
-        log("after Narration click #1: prompt", prompt(W()), "| focus", focus())
-        shot("2_narr1")
-        p = prompt(W())
-        if p:
-            send_keys("{ESC}"); time.sleep(1.5)
-            log("after Esc: prompt", prompt(W()), "| focus", focus())
-            shot("3_after_esc")
-            mouse.click(coords=narr); time.sleep(1.5)
-            log("after Narration click #2: prompt", prompt(W()), "| focus", focus())
-            shot("4_narr2")
+        dn = [d for d in W().descendants(control_type="Edit") if (d.element_info.automation_id or "") == "txtVoucherNo"]
+        if not dn: log("no txtVoucherNo"); return
+        q = dn[0].rectangle(); docno = ((q.left + q.right) // 2, (q.top + q.bottom) // 2)
+        log("Doc No at", q, "value", repr(dn[0].iface_value.CurrentValue))
+        def no_click(tag):
             p = prompt(W())
             if p:
                 mouse.click(coords=((p.left + p.right) // 2, p.top - 12)); time.sleep(1.5)
-                log("after No #2: prompt", prompt(W()), "| focus", focus())
+                log("  answered No (%s): prompt now" % tag, prompt(W()), "| focus", focus())
+            return bool(p)
+        # A: enter Doc No, leave by clicking Narration
+        mouse.click(coords=docno); time.sleep(0.8); log("A in Doc No | focus", focus())
+        mouse.click(coords=narr); time.sleep(1.5); log("A left by click: prompt", prompt(W()), "| focus", focus())
+        shot("A")
+        no_click("A")
+        mouse.click(coords=narr); time.sleep(1.5); log("A again click Narration: prompt", prompt(W()), "| focus", focus())
+        no_click("A2")
+        # B: enter Doc No, leave by TAB
+        mouse.click(coords=docno); time.sleep(0.8)
+        send_keys("{TAB}"); time.sleep(1.5); log("B left by TAB: prompt", prompt(W()), "| focus", focus())
+        no_click("B")
+        mouse.click(coords=narr); time.sleep(1.5); log("B then click Narration: prompt", prompt(W()), "| focus", focus())
+        no_click("B2")
+        # C: answer with Esc instead of No
+        mouse.click(coords=docno); time.sleep(0.8)
+        mouse.click(coords=narr); time.sleep(1.5)
+        if prompt(W()):
+            send_keys("{ESC}"); time.sleep(1.5); log("C after Esc: prompt", prompt(W()), "| focus", focus())
+            mouse.click(coords=narr); time.sleep(1.5); log("C then click Narration: prompt", prompt(W()), "| focus", focus())
+            no_click("C2")
+        else:
+            log("C: no prompt this time")
+        dn = [d for d in W().descendants(control_type="Edit") if (d.element_info.automation_id or "") == "txtVoucherNo"]
+        if dn: log("Doc No value at end", repr(dn[0].iface_value.CurrentValue))
         log("done")
 
 main()
