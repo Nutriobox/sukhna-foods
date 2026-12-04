@@ -525,7 +525,9 @@ def live_run(req):
         """A Flows tile has NO accessible name -- they are unnamed Buttons drawn in a grid, which is
         why searching by name never matches. Anchor on the group's header Text, take the Buttons
         below it, group them into rows by top, and index: Stock Issue Voucher is row 2, column 1."""
-        hdr = onscreen(w, TILE_GROUP)
+        # Only the dashboard PANEL header counts: the PRODUCTION ribbon (left selected by the PMR
+        # robot) has its own "Production Process" group label up at y < 110.
+        hdr = [d for d in onscreen(w, TILE_GROUP) if d.rectangle().top > 150]
         if not hdr:
             return None
         hr = hdr[0].rectangle()
