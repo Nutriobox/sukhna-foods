@@ -781,11 +781,55 @@ def live_run(req):
         except Exception as e:
             log("  could not close the location dialog:", e)
 
+    def close_voucher_tabs(where, limit=20):
+        """Close every 'Stock Issue Voucher' document tab in the strip under the ribbon. Each run
+        opens a new voucher tab and none were ever closed: ~10 had piled up by 2026-12-04 evening
+        and PACT had slowed (the Link list stopped dropping on the first click). Same way
+        pmr_agent closes its PMR tabs: the tab's own 'X' button. A posted voucher closes at once;
+        an unsaved draft asks to save -> No (this Administrator PACT is the robots' own, so a
+        draft here is a failed or test run, already screenshotted). Never fails the run."""
+        closed = stuck = 0
+        try:
+            for _ in range(limit):
+                w = win(refresh=True)
+                heads = sorted([d for d in onscreen(w, TILE_NAME, "Text") if 100 < d.rectangle().top < 150],
+                               key=lambda d: d.rectangle().left)
+                if not heads: break
+                h = heads[0].rectangle()
+                xs = [b for b in onscreen(w, "X", "Button")
+                      if abs((b.rectangle().top + b.rectangle().bottom) // 2 - (h.top + h.bottom) // 2) <= 12
+                      and h.left <= b.rectangle().left <= h.right + 80]
+                if not xs:
+                    log("  voucher tab at %s has no X button - leaving the rest (%s)" % (h, where)); break
+                b = min(xs, key=lambda b: b.rectangle().left - h.right)
+                q = b.rectangle(); mouse.click(coords=((q.left + q.right) // 2, (q.top + q.bottom) // 2))
+                _t.sleep(1.2)
+                guard_prompts("closing a voucher tab")      # unsaved draft: "save?" -> No
+                dismiss_message("closing a voucher tab")
+                left = [d for d in onscreen(win(refresh=True), TILE_NAME, "Text") if 100 < d.rectangle().top < 150]
+                if len(left) < len(heads):
+                    closed += 1
+                else:
+                    stuck += 1
+                    if stuck >= 2:
+                        log("  a voucher tab would not close (%s)" % where); break
+        except Exception as e:
+            log("  close_voucher_tabs(%s): %s" % (where, e))
+        log("  closed %d Stock Issue Voucher tab(s) (%s)" % (closed, where))
+        return closed
+
+    if req.get("closeTabsOnly"):
+        # One-off clean-up request {"closeTabsOnly": true}: close leftover voucher tabs, nothing else.
+        n_ = close_voucher_tabs("clean-up request")
+        write_result("ok", None, [], note="closed %d Stock Issue Voucher tab(s)" % n_)
+        return
+
     lines_out = []
     voucher_no = None
     try:
         log("stock issue: PMR %s, %s, %d line(s), date %s" % (pmr_no, item_group, len(rows), DMY))
         step("clear leftover prompts", lambda: (close_popups("start"), guard_prompts("start")))
+        close_voucher_tabs("start")                  # earlier runs' vouchers slow PACT down
         step("open Stock Issue Voucher", open_stock_issue)
         step("Item Group = %s" % item_group, pick_location)
         # The new voucher opens with focus in Doc No, and LEAVING Doc No raises "Do you want Load
@@ -1456,6 +1500,7 @@ def live_run(req):
                          note="Post clicked but no 'Saved as' number read - CHECK PACT before re-queueing")
             return
         write_result("ok", voucher_no, lines_out, note=full[:400])
+        close_voucher_tabs("after Post")             # the posted voucher closes without a prompt
     except DesktopLocked as e:
         close_location_dialog()
         write_result("retry", voucher_no, lines_out, note="PACT desktop locked: %s" % e)
